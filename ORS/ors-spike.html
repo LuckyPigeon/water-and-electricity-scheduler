@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ORS Spike</title>
+  <style>
+    :root { --ok:#1a7f37; --warn:#b26a00; --err:#c62828; --muted:#666; --line:#ddd; }
+    body { font-family: system-ui, "Noto Sans TC", sans-serif; margin: 16px; max-width: 960px; line-height: 1.6; }
+    h1 { font-size: 1.4rem; margin-bottom: 4px; }
+    h2 { font-size: 1.1rem; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+    .muted { color: var(--muted); font-size: .9rem; }
+    input[type=password], input[type=text] { width: 100%; max-width: 520px; padding: 6px 8px; font-family: monospace; }
+    button { padding: 8px 16px; font-size: 1rem; margin-top: 8px; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: .92rem; }
+    th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f6f6f6; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+    pre { background: #f4f4f4; padding: 8px; overflow-x: auto; font-size: .8rem; max-height: 320px; }
+    details { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>ORS Spike｜文山／新店 3 張單排程測試</h1>
+  <div class="muted">
+    W1 驗證項目：① ORS API 可用 ② <code>/optimization</code> 排出的順序與預計抵達時間合理
+    ③ 私人行程（固定時段）能讓路線繞開 ④ 套用計畫的緩衝係數後是否仍趕得上時段。<br>
+    ⚠️ 此頁把 API key 放在瀏覽器只為了本機測試；正式版由 Edge Function 呼叫 ORS，key 放 Supabase Secrets。
+  </div>
+
+  <h2>1. API key</h2>
+  <input id="key" type="password" placeholder="貼上 ORS API key（只存在這個瀏覽器）">
+  <label class="muted"><input id="remember" type="checkbox"> 記住在這台電腦</label><br>
+  <button id="run">執行測試</button>
+  <div id="status"></div>
+
+  <h2>2. 測試情境</h2>
+  <div id="scenario"></div>
+
+  <h2>3. 點到點車程（/v2/matrix）</h2>
+  <div id="matrix" class="muted">尚未執行</div>
+
+  <h2>4. 排程結果（/optimization）</h2>
+  <div id="route" class="muted">尚未執行</div>
+
+  <details>
+    <summary>原始回應（除錯用）</summary>
+    <pre id="raw"></pre>
+  </details>
+
+  <script>
+  // ===================== 測試情境 =====================
+  // 座標格式 ORS 是 [經度, 緯度]
+  const DAY = "測試日";
+  const MASTER = { name: "師傅出發點：景美捷運站", lnglat: [121.5409, 24.9927] };
+  const VEHICLE_WINDOW = ["08:30", "18:00"];
+
+  // 私人行程：只佔用時段，不排順序（ORS 的 vehicle breaks）
+  const PERSONAL_JOB = { name: "私人行程（午餐／熟客）", start: "12:00", minutes: 60 };
+
+  // 3 張單：estimate = 分類預設施工時間（分鐘）
+  const JOBS = [
+    { id: 1, name: "萬芳醫院附近（文山區興隆路三段）", category: "馬桶",   estimate: 60, lnglat: [121.5582, 24.9993], window: ["09:00", "12:00"] },
+    { id: 2, name: "政大附近（文山區指南路二段）",     category: "水龍頭", estimate: 30, lnglat: [121.5762, 24.9868], window: ["09:00", "12:00"] },
+    { id: 3, name: "大坪林站附近（新店區北新路三段）", category: "燈具",   estimate: 45, lnglat: [121.5414, 24.9829], window: ["13:00", "17:00"] },
+  ];
+
+  // 計畫第六章的緩衝規則
+  const DRIVE_FACTOR = 1.3;            // ORS 行車時間 × 1.3
+  const STOP_BUFFER_MIN = 10;          // 每站 +10 分鐘（停車、上樓）
+  const serviceBound = (m) => Math.max(Math.round(m * 1.2), m + 15);  // 施工邊界時間
+
+  // ===================== 工具 =====================
+  const toSec = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 3600 + m * 60; };
+  const toHHMM = (sec) => {
+    const s = Math.round(sec); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60);
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+  const mins = (sec) => Math.round(sec / 60);
+  const navUrl = ([lng, lat]) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // 每張單在 ORS 裡佔用的時間 = 施工邊界時間 + 每站緩衝
+  const jobServiceSec = (job) => (serviceBound(job.estimate) + STOP_BUFFER_MIN) * 60;
+
+  function buildOptimizationBody() {
+    return {
+      jobs: JOBS.map((j) => ({
+        id: j.id,
+        location: j.lnglat,
+        service: jobServiceSec(j),
+        time_windows: [[toSec(j.window[0]), toSec(j.window[1])]],
+      })),
+      vehicles: [{
+        id: 1,
+        profile: "driving-car",
+        start: MASTER.lnglat,
+        end: MASTER.lnglat,
+        time_window: [toSec(VEHICLE_WINDOW[0]), toSec(VEHICLE_WINDOW[1])],
+        breaks: [{
+          id: 1,
+          time_windows: [[toSec(PERSONAL_JOB.start), toSec(PERSONAL_JOB.start)]],
+          service: PERSONAL_JOB.minutes * 60,
+        }],
+      }],
+    };
+  }
+
+  // 依 ORS 排出的順序，把每段車程 × 1.3 重新推算時間，檢查是否仍在時段內
+  function simulateWithFactor(route) {
+    const out = [];
+    let t = null, prevDur = 0;
+    for (const step of route.steps) {
+      const legRaw = step.duration - prevDur;   // ORS 的 duration 是累計行車秒數
+      prevDur = step.duration;
+      if (step.type === "start") {
+        t = step.arrival;
+        out.push({ step, legRaw: 0, legAdj: 0, arrive: t, begin: t, late: false });
+        continue;
+      }
+      const legAdj = legRaw * DRIVE_FACTOR;
+      t += legAdj;
+      let begin = t, late = false, windowEnd = null;
+      if (step.type === "job") {
+        const job = JOBS.find((j) => j.id === step.id);
+        const [ws, we] = job.window.map(toSec);
+        windowEnd = we;
+        begin = Math.max(t, ws);
+        late = begin > we;
+      } else if (step.type === "break") {
+        begin = Math.max(t, toSec(PERSONAL_JOB.start));
+        late = t > toSec(PERSONAL_JOB.start);
+      }
+      out.push({ step, legRaw, legAdj, arrive: t, begin, late, windowEnd });
+      t = begin + (step.service || 0);
+    }
+    return out;
+  }
+
+  // ===================== 畫面 =====================
+  function renderScenario() {
+    const rows = JOBS.map((j) => `<tr>
+      <td>#${j.id}</td><td>${esc(j.name)}</td><td>${esc(j.category)}</td>
+      <td>${j.window[0]}–${j.window[1]}</td>
+      <td>${j.estimate} 分 → 邊界 ${serviceBound(j.estimate)} 分 ＋ 緩衝 ${STOP_BUFFER_MIN} 分 ＝ <b>${mins(jobServiceSec(j))} 分</b></td></tr>`).join("");
+    document.getElementById("scenario").innerHTML = `
+      <div>${esc(MASTER.name)}；可工作時段 ${VEHICLE_WINDOW[0]}–${VEHICLE_WINDOW[1]}；${esc(PERSONAL_JOB.name)} ${PERSONAL_JOB.start} 起 ${PERSONAL_JOB.minutes} 分鐘（固定，不排順序）</div>
+      <table><tr><th>單</th><th>地點</th><th>分類</th><th>案主時段</th><th>ORS 佔用時間</th></tr>${rows}</table>
+      <div class="muted">ORS 用原始車程排順序；第 4 節另外以「車程 × ${DRIVE_FACTOR}」重新推算，檢查是否仍趕得上。</div>`;
+  }
+
+  function renderMatrix(data) {
+    const pts = [MASTER.name.replace("師傅出發點：", "出發點"), ...JOBS.map((j) => `#${j.id}`)];
+    let html = "<table><tr><th>從 \\ 到</th>" + pts.map((p) => `<th>${esc(p)}</th>`).join("") + "</tr>";
+    data.durations.forEach((row, i) => {
+      html += `<tr><th>${esc(pts[i])}</th>` + row.map((d, k) => {
+        const km = data.distances ? (data.distances[i][k] / 1000).toFixed(1) : "?";
+        return `<td>${i === k ? "—" : `${mins(d)} 分<br><span class="muted">${km} km｜×1.3 ≈ ${mins(d * DRIVE_FACTOR)} 分</span>`}</td>`;
+      }).join("") + "</tr>";
+    });
+    document.getElementById("matrix").innerHTML = html + "</table>";
+  }
+
+  function renderRoute(data) {
+    const route = data.routes && data.routes[0];
+    if (!route) {
+      document.getElementById("route").innerHTML = `<span class="err">沒有排出路線</span>`;
+      return;
+    }
+    const sim = simulateWithFactor(route);
+    let lateCount = 0;
+    const rows = sim.map(({ step, legRaw, legAdj, begin, late, windowEnd }) => {
+      let label, nav = "";
+      if (step.type === "start") label = "🚗 出發";
+      else if (step.type === "end") label = "🏠 回到出發點";
+      else if (step.type === "break") label = `🔒 ${esc(PERSONAL_JOB.name)}`;
+      else {
+        const j = JOBS.find((x) => x.id === step.id);
+        label = `🔧 #${j.id} ${esc(j.name)}（${esc(j.category)}）`;
+        nav = `<a href="${navUrl(j.lnglat)}" target="_blank">導航</a>`;
+      }
+      if (late) lateCount++;
+      const status = step.type === "job"
+        ? (late ? `<span class="err">超過時段（${toHHMM(windowEnd)} 前）</span>` : `<span class="ok">OK</span>`)
+        : (step.type === "break" ? (late ? `<span class="warn">私人行程前趕不回來</span>` : `<span class="ok">OK</span>`) : "");
+      return `<tr>
+        <td>${label}</td>
+        <td>${step.type === "start" ? "" : `${mins(legRaw)} 分`}</td>
+        <td>${toHHMM(step.arrival)}${step.waiting_time ? `<br><span class="muted">等 ${mins(step.waiting_time)} 分</span>` : ""}</td>
+        <td>${step.type === "start" ? "" : `${mins(legAdj)} 分`}</td>
+        <td><b>${toHHMM(begin)}</b></td>
+        <td>${status}</td><td>${nav}</td></tr>`;
+    }).join("");
+
+    const unassigned = (data.unassigned || []).map((u) => `#${u.id}`).join("、");
+    const s = route.summary || data.summary || {};
+    document.getElementById("route").innerHTML = `
+      <table>
+        <tr><th>站點（ORS 排出的順序）</th><th>ORS 車程</th><th>ORS 預計抵達</th><th>車程 ×${DRIVE_FACTOR}</th><th>套用係數後開始</th><th>檢查</th><th></th></tr>
+        ${rows}
+      </table>
+      <p>
+        總行車（ORS 原始）：<b>${mins(s.duration || 0)} 分</b>
+        ${s.distance ? `｜距離 ${(s.distance / 1000).toFixed(1)} km` : ""}
+        ｜等待 ${mins(s.waiting_time || 0)} 分<br>
+        ${unassigned ? `<span class="err">❌ 排不進去的單：${unassigned}</span>` : `<span class="ok">✅ 3 張單全部排入</span>`}
+        ${lateCount ? `<br><span class="warn">⚠️ 套用 ×${DRIVE_FACTOR} 後有 ${lateCount} 站超時：正式排程應把係數放進最佳化本身，而不是事後檢查</span>` : `<br><span class="ok">✅ 套用 ×${DRIVE_FACTOR} 後仍全部趕得上</span>`}
+      </p>`;
+  }
+
+  // ===================== 執行 =====================
+  async function callOrs(path, body, key) {
+    const res = await fetch(`https://api.openrouteservice.org${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: key },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    if (!res.ok) {
+      const msg = (data.error && (data.error.message || data.error)) || data.raw || res.statusText;
+      throw new Error(`${path} 失敗（${res.status}）：${typeof msg === "string" ? msg : JSON.stringify(msg)}`);
+    }
+    return data;
+  }
+
+  async function run() {
+    const key = document.getElementById("key").value.trim();
+    const status = document.getElementById("status");
+    const raw = document.getElementById("raw");
+    if (!key) { status.innerHTML = `<span class="err">請先貼上 API key</span>`; return; }
+    try {
+      if (document.getElementById("remember").checked) localStorage.setItem("ors_key", key);
+      else localStorage.removeItem("ors_key");
+    } catch { /* 瀏覽器不允許儲存就算了 */ }
+
+    status.innerHTML = "執行中…";
+    try {
+      const matrixBody = { locations: [MASTER.lnglat, ...JOBS.map((j) => j.lnglat)], metrics: ["duration", "distance"] };
+      const matrix = await callOrs("/v2/matrix/driving-car", matrixBody, key);
+      renderMatrix(matrix);
+
+      const optBody = buildOptimizationBody();
+      const opt = await callOrs("/optimization", optBody, key);
+      renderRoute(opt);
+
+      raw.textContent = JSON.stringify({ request: optBody, response: opt }, null, 2);
+      status.innerHTML = `<span class="ok">✅ ORS 呼叫成功（matrix ＋ optimization）</span>`;
+    } catch (e) {
+      status.innerHTML = `<span class="err">❌ ${esc(e.message)}</span>
+        <div class="muted">401／403：key 錯誤或尚未啟用；429：超過額度；Failed to fetch：網路或瀏覽器擋住，換 Chrome 再試</div>`;
+    }
+  }
+
+  try { const k = localStorage.getItem("ors_key"); if (k) { document.getElementById("key").value = k; document.getElementById("remember").checked = true; } } catch {}
+  renderScenario();
+  document.getElementById("run").addEventListener("click", run);
+  </script>
+</body>
+</html>
