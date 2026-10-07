@@ -1,0 +1,22 @@
+# Netlify 設定（GitHub push 到 master 後自動建置部署）
+# 前端只放可公開的值；Secret key / service_role key 絕對不能放這裡。
+
+[build]
+  base    = "liff-app"
+  command = "npm run build"
+  publish = "dist"          # 相對於 base，也就是 liff-app/dist
+  # 只有 liff-app/ 有變動才重新建置（只改文件不會浪費建置時間）
+  ignore  = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_LIFF_ID = "2011777498-Au7FcuOy"
+  VITE_SUPABASE_URL = "https://wbyniwciaahfxkyfovfi.supabase.co"
+  VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_P-bHwJRdL08BzzIrLzWHlw_dgdBFOBI"
+
+# SPA：任何路徑都回 index.html，交給 React Router
+# （LIFF 深層連結 https://liff.line.me/{LIFF_ID}/order/new 會打到 /order/new）
+[[redirects]]
+  from   = "/*"
+  to     = "/index.html"
+  status = 200

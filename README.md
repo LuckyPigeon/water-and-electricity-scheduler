@@ -47,7 +47,7 @@
 
 | 項目 | 選擇 |
 |---|---|
-| 前端 | LINE LIFF |
+| 前端 | LINE LIFF（Vite + React + TypeScript），Netlify 自動部署 |
 | 後端／資料庫 | Supabase（Postgres、Storage、Edge Functions） |
 | 推播 | LINE Messaging API |
 | 路線排程 | OpenRouteService `/optimization` |
@@ -59,7 +59,9 @@
 ├── MVP實作計劃.md          # MVP 與封測的範圍、邏輯與時程
 ├── MVP_User_Stories.md     # User Story 與驗收清單
 ├── 理想階段計劃.md          # 正式上線後的功能藍圖與商業模式
-├── liff-web/               # LIFF 前端
+├── liff-app/               # LIFF 前端（React，W2 起）
+├── liff-web/               # W1 登入測試頁（React 版上線後移除）
+├── netlify.toml            # Netlify 自動部署設定
 ├── ORS/                    # OpenRouteService 排程測試
 └── supabase/               # 資料表 SQL、Edge Functions、建置步驟
 ```
