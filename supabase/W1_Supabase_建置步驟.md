@@ -1,6 +1,6 @@
 # W1｜Supabase 建置步驟
 
-> 最後更新：2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
@@ -28,10 +28,11 @@
 ## 2. 建立資料表
 1. 左側 **SQL Editor** → New query
 2. 把 `002_init_schema_v2.sql` **整份一次貼上** → **Run**
+3. 再開一個 New query，把 `003_service_areas_and_time_slots.sql` **整份一次貼上** → **Run**（003 可重複執行）
 
 > ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
 
-3. 執行檢查查詢：
+4. 執行檢查查詢：
 ```sql
 select table_name from information_schema.tables
 where table_schema = 'public' order by 1;
@@ -39,14 +40,22 @@ where table_schema = 'public' order by 1;
 select typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
 where n.nspname = 'public' and t.typtype = 'e' order by 1;
 ```
-   - 資料表 **9 張**：`category_defaults`、`daily_routes`、`dispatch_offers`、`master_availability`、`master_personal_jobs`、`master_profiles`、`orders`、`payment_events`、`users`
+   - 資料表 **11 張**：`category_defaults`、`daily_routes`、`dispatch_offers`、`master_availability`、`master_personal_jobs`、`master_profiles`、`orders`、`payment_events`、`service_areas`、`time_slots`、`users`（只跑 002 時是 9 張）
    - enum **7 個**：`cancel_type`、`offer_response`、`order_status`、`payment_action`、`payment_status`、`service_domain`、`user_role`
-4. 到 **Storage** 確認有 `order-media` bucket（Private、50MB 上限）
+5. 到 **Storage** 確認有 `order-media` bucket（Private、50MB 上限）
+6. 確認服務區域與時段：
+```sql
+select district from public.service_areas where is_active order by sort_order;   -- 預設市區 8 區
+select name, start_time, end_time from public.time_slots order by sort_order;    -- 上午／下午／晚上
+```
+
+### 調整服務區域
+**Table Editor → `service_areas`** → 把要開放的行政區 `is_active` 改成 `true`（關閉改 `false`）。不用改程式，下單頁與資料庫檢查會自動跟著變。台中 29 區都已建好，預設只開放中、東、南、西、北、西屯、南屯、北屯。
 
 ### 需要重來時
 數量不對（例如只有 8 張表、6 個 enum）代表建到一半，修補不如重來：
-1. 執行 `002_init_schema_v2.sql` 檔尾「需要重來時才用」區塊（把每行開頭的 `-- ` 拿掉，只執行這段）
-2. 再把整份檔案一次執行
+1. 執行 `002_init_schema_v2.sql` 檔尾「需要重來時才用」區塊（把每行開頭的 `-- ` 拿掉，只執行這段），另外執行 `drop table if exists public.service_areas, public.time_slots cascade; drop function if exists public.check_booking(text, timestamptz, timestamptz, timestamptz), public.orders_validate_booking() cascade;`
+2. 依序把 002、003 各自整份執行一次
 3. 重跑檢查查詢
 
 ## 3. 時區（建議）
@@ -95,7 +104,9 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 - **`category_defaults`**：分類＋預設施工時間（水龍頭 30 分、燈具 45 分、馬桶 60 分…）＋ **`domain`（水／電／皆可）**；下單時自動帶入 `default_duration` 與 `estimated_duration`。`domain` 封測期間用來累積各領域完成量，正式版計算媒合分數
 - **`payment_events`**（額外）：假金流每一步（authorize／capture／void／charge）都留紀錄，方便測試追查
 - `media_urls` 改名 **`media_paths`**：存 Storage 路徑而非網址（bucket 是私有的，要看時再產生 signed URL）
-- **行政區**在資料庫層級限定文山區、新店區
+- **服務區域**改用設定表 `service_areas`（台中），取代 002 原本寫死的文山區、新店區
+- **預約時段**用設定表 `time_slots`：上午 09:00–12:00、下午 13:00–17:00、晚上 18:00–21:00（台灣 21:00 後基本不能施工）
+- **下單檢查**（`check_booking()` ＋ trigger，新增訂單或改期時自動執行）：行政區要開放中；時段必須剛好是三段之一；最早只能訂明天；每晚 21:00 後不開放隔天；只能訂 7 天內（預授權有效天數，待 TapPay 確認）。前端也可 `supabase.rpc('check_booking', …)` 先預檢，回傳 null 代表可下單，否則是可直接顯示的中文錯誤訊息
 - **不做「師傅時段重疊」限制**：`slot_start`～`slot_end` 是案主可接受的時段，不是實際施工時間；同一師傅可在同時段接多張順路單，交通來不來得及交給派單邏輯判斷
 - `orders` 已含計畫第三章所有欄位：房屋資訊 `property_info`、當天進度（出發／晚到／抵達／失聯）、開工完工打卡、師傅無法前往（`master_cancelled_at`、`master_cancel_reason`）、取消標記（`cancel_type`：正當／可疑／案主失聯／師傅取消）
 
