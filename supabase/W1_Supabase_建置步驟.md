@@ -1,0 +1,108 @@
+# W1｜Supabase 建置步驟
+
+> 最後更新：2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+
+## 1. 建立 Organization 與專案
+1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
+   - 一個 Organization 底下可以放多個 Project。免費方案 active 的免費 Project 上限為 2 個（算的是名下所有免費 Organization 的總數）
+   - 建議：先開一個給開發與 MVP 同學測試；封測接真實金流時再另開正式 Project，測試資料與真實個資分開
+2. Organization 的 **Data privacy（Supabase Assistant Opt-in Level）**：選 **Schema Only**（或 Disabled）
+   - 不選 Schema & Logs 以上：Logs 與資料可能含案主電話、地址等個資
+   - 這是 organization-wide 設定，會套用到之後的正式 Project
+   - 不論設定為何，不要把含真實個資的查詢結果貼進 AI 助手
+3. **New project**
+   - Name：`shuidian-mvp`（隨意）
+   - Database Password：按 Generate，**存到密碼管理器**
+   - Region：**Northeast Asia (Tokyo)**（離台灣最近；LINE 伺服器也在日本；建立後不能改）
+   - Plan：Free
+4. **Security** 設定
+   | 選項 | 設定 | 原因 |
+   |---|---|---|
+   | Enable Data API | ✅ | LIFF 前端用 `supabase-js` 讀寫 |
+   | Automatically expose new tables | ✅（可） | SQL 開頭會先收回預設權限再逐一開放，勾不勾都可以 |
+   | **Enable automatic RLS** | ✅ **一定要勾** | 新表一建立就開 RLS，沒寫 policy 前預設全部拒絕 |
+5. 等 1～2 分鐘建立完成
+
+> 免費版專案 **7 天沒有任何請求會自動暫停**。開發空檔若超過一週，記得進 Dashboard 按 Restore，資料不會不見。
+
+## 2. 建立資料表
+1. 左側 **SQL Editor** → New query
+2. 把 `002_init_schema_v2.sql` **整份一次貼上** → **Run**
+
+> ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
+
+3. 執行檢查查詢：
+```sql
+select table_name from information_schema.tables
+where table_schema = 'public' order by 1;
+
+select typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
+where n.nspname = 'public' and t.typtype = 'e' order by 1;
+```
+   - 資料表 **9 張**：`category_defaults`、`daily_routes`、`dispatch_offers`、`master_availability`、`master_personal_jobs`、`master_profiles`、`orders`、`payment_events`、`users`
+   - enum **7 個**：`cancel_type`、`offer_response`、`order_status`、`payment_action`、`payment_status`、`service_domain`、`user_role`
+4. 到 **Storage** 確認有 `order-media` bucket（Private、50MB 上限）
+
+### 需要重來時
+數量不對（例如只有 8 張表、6 個 enum）代表建到一半，修補不如重來：
+1. 執行 `002_init_schema_v2.sql` 檔尾「需要重來時才用」區塊（把每行開頭的 `-- ` 拿掉，只執行這段）
+2. 再把整份檔案一次執行
+3. 重跑檢查查詢
+
+## 3. 時區（建議）
+SQL Editor 執行：
+```sql
+alter database postgres set timezone to 'Asia/Taipei';
+```
+
+## 4. 記下金鑰（Project Settings → API Keys）
+| 名稱 | 用途 | 放哪裡 |
+|---|---|---|
+| Project URL | 所有呼叫 | 前端 `.env` |
+| Publishable key（舊名 anon key） | 前端呼叫 | 前端 `.env`，可公開 |
+| Secret key（舊名 service_role key） | Edge Function 內部使用，**略過 RLS** | 只放 Edge Function secrets，**絕不能進前端或 Git** |
+
+## 5. 把自己設成管理者
+等 LIFF 登入接上 Supabase、自己登入過一次後，在 SQL Editor 執行：
+```sql
+update public.users set role = 'admin' where line_user_id = '你的 LINE userId';
+```
+LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理把 `role` 改成 `master`（MVP 先手動，之後再做邀請碼）。
+
+---
+
+## LIFF 前端（已完成的部分）
+- LIFF App 建在 **LINE Login channel** 底下（不是 Messaging API channel）；兩個 channel 放在同一個 Provider，`line_user_id` 才會一致，推播時用得到
+- Scope：`openid`、`profile`（`openid` 才拿得到 ID token；不需要 `chat_message.write`）
+- Add friend option 建議設 On (Aggressive)，沒加官方帳號好友就收不到推播
+- 測試頁部署在 Netlify（需 Make public），Endpoint URL 填 Netlify 網址；`liff-web/index.html` 的 `LIFF_ID` 要填 LIFF ID（不是 Channel ID）
+- 一律用 `https://liff.line.me/{LIFF ID}` 開啟；直接開 Netlify 網址會走外部瀏覽器登入流程，容易因網址不符失敗。Flex Message 按鈕與圖文選單也放 LIFF URL
+- W2 改 React 後，同一個 Netlify 專案連 GitHub 自動部署，網址不變，Endpoint URL 不用改
+
+## 下一步：LIFF 登入 ↔ Supabase 綁定
+
+建議流程（Edge Function `line-login`）：
+1. 前端 `liff.getIDToken()` → 傳給 Edge Function
+2. Edge Function 呼叫 `POST https://api.line.me/oauth2/v2.1/verify`（`id_token`、`client_id` = LINE Login Channel ID）驗證，取得 `sub`（LINE userId）、名稱
+3. 依 `line_user_id` 找 `public.users`；沒有就用 Admin API `createUser`（email 用 `{sub}@line.local`、`email_confirm: true`），並寫入 `public.users`（預設 role = customer）
+4. 用 Admin API `generateLink({ type: 'magiclink', email })` 取得 `hashed_token` 回傳前端
+5. 前端 `supabase.auth.verifyOtp({ token_hash, type: 'magiclink' })` → 拿到 session，之後所有查詢都帶著這個身分，RLS 自動生效
+
+---
+
+## 資料表設計重點（與實作計畫的差異）
+- **時間欄位一律 `timestamptz`**（`slot_start`／`slot_end`），取代原本的 `date`＋時間；查隔天行程用 `at time zone 'Asia/Taipei'`
+- **`category_defaults`**：分類＋預設施工時間（水龍頭 30 分、燈具 45 分、馬桶 60 分…）＋ **`domain`（水／電／皆可）**；下單時自動帶入 `default_duration` 與 `estimated_duration`。`domain` 封測期間用來累積各領域完成量，正式版計算媒合分數
+- **`payment_events`**（額外）：假金流每一步（authorize／capture／void／charge）都留紀錄，方便測試追查
+- `media_urls` 改名 **`media_paths`**：存 Storage 路徑而非網址（bucket 是私有的，要看時再產生 signed URL）
+- **行政區**在資料庫層級限定文山區、新店區
+- **不做「師傅時段重疊」限制**：`slot_start`～`slot_end` 是案主可接受的時段，不是實際施工時間；同一師傅可在同時段接多張順路單，交通來不來得及交給派單邏輯判斷
+- `orders` 已含計畫第三章所有欄位：房屋資訊 `property_info`、當天進度（出發／晚到／抵達／失聯）、開工完工打卡、師傅無法前往（`master_cancelled_at`、`master_cancel_reason`）、取消標記（`cancel_type`：正當／可疑／案主失聯／師傅取消）
+
+## 權限設計
+- 前端只能**讀資料**、**新增訂單**（只能填分類、地址、房屋資訊、時段、照片等欄位）、改自己的設定／時段／私人行程、改自己訂單的**案主補充資訊**
+- 派單、接單、出發、抵達、開工、完工、取消、假金流全部走 Edge Function（service_role），使用者無法自行修改 `status`、`payment_status`、`assigned_master_id`
+- **平常不交換聯絡方式**：每個人只看得到自己的 `users` 資料（含電話）；要顯示對方姓名時呼叫 `counterpart_name(訂單id)`，只回傳姓名。交換聯絡方式留給第二層 `contact_exchanges`
+- 派單階段師傅只看得到訂單內容與照片（看不到案主電話）
+- 照片影片路徑規則：`{使用者 id}/{檔名}`，只能上傳到自己的資料夾
+- 已在本機 Postgres 模擬 Supabase 環境驗證：腳本可完整執行，權限與限制 12 項測試皆符合預期
