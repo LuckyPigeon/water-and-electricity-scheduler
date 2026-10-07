@@ -49,10 +49,13 @@ async function fetchMe(): Promise<AppUser | null> {
   return data as AppUser | null;
 }
 
-// 只跑一次（React StrictMode 開發模式下 effect 會執行兩次）
+// 只跑一次（React StrictMode 開發模式下 effect 會執行兩次）；失敗時清掉，下次呼叫可重試
 let loginPromise: Promise<LoginResult> | null = null;
 export function login(): Promise<LoginResult> {
-  loginPromise ??= doLogin();
+  loginPromise ??= doLogin().catch((e) => {
+    loginPromise = null;
+    throw e;
+  });
   return loginPromise;
 }
 
