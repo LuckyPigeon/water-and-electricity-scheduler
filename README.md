@@ -59,11 +59,12 @@
 ├── MVP實作計劃.md          # MVP 與封測的範圍、邏輯與時程
 ├── MVP_User_Stories.md     # User Story 與驗收清單
 ├── 理想階段計劃.md          # 正式上線後的功能藍圖與商業模式
-├── liff-app/               # LIFF 前端（React，W2 起）
-├── liff-web/               # W1 登入測試頁（React 版上線後移除）
 ├── netlify.toml            # Netlify 自動部署設定
-├── ORS/                    # OpenRouteService 排程測試
-└── supabase/               # 資料表 SQL、Edge Functions、建置步驟
+└── src/
+    ├── liff-app/           # LIFF 前端（React，W2 起）
+    ├── liff-web/           # W1 登入測試頁（React 版上線後移除）
+    ├── ORS/                # OpenRouteService 排程測試
+    └── supabase/           # 資料表 SQL、Edge Functions、建置步驟
 ```
 
 ## 文件
@@ -71,4 +72,4 @@
 - [MVP 實作計劃](MVP實作計劃.md)
 - [MVP User Stories](MVP_User_Stories.md)
 - [理想階段計劃](理想階段計劃.md)
-- [Supabase 建置步驟](supabase/W1_Supabase_建置步驟.md)
+- [Supabase 建置步驟](src/supabase/W1_Supabase_建置步驟.md)

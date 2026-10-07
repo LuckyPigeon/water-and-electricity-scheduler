@@ -5,7 +5,7 @@ LIFF 前端（Vite + React + TypeScript）。W2 起取代 `liff-web/` 的 demo �
 ## 本機開發
 
 ```bash
-cd liff-app
+cd src/liff-app
 npm install
 cp .env.example .env.local   # 填入 LIFF ID、Supabase URL、publishable key
 npm run dev
@@ -16,8 +16,8 @@ npm run dev
 
 ## 部署
 
-push 到 GitHub `master` → Netlify 依 repo 根目錄的 `netlify.toml` 自動建置（base = `liff-app`，publish = `dist`）。
-只改文件、沒動到 `liff-app/` 的 commit 不會觸發建置。
+push 到 GitHub `master` → Netlify 依 repo 根目錄的 `netlify.toml` 自動建置（base = `src/liff-app`，publish = `dist`）。
+只改文件、沒動到 `src/liff-app/` 的 commit 不會觸發建置。
 
 ## 結構
 

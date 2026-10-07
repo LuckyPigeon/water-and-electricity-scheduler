@@ -2,10 +2,10 @@
 # 前端只放可公開的值；Secret key / service_role key 絕對不能放這裡。
 
 [build]
-  base    = "liff-app"
+  base    = "src/liff-app"
   command = "npm run build"
-  publish = "dist"          # 相對於 base，也就是 liff-app/dist
-  # 只有 liff-app/ 有變動才重新建置（只改文件不會浪費建置時間）
+  publish = "dist"          # 相對於 base，也就是 src/liff-app/dist
+  # 只有 src/liff-app/ 有變動才重新建置（只改文件不會浪費建置時間）
   ignore  = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
 
 [build.environment]
