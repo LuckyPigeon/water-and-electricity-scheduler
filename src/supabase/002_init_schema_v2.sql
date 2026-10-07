@@ -1,5 +1,6 @@
 -- =====================================================================
 -- 水電預約小幫手 MVP — 初版資料表 v2（對齊 2026/10/05 版《MVP實作計劃》；10/06 加分類 domain）
+-- 10/08 已併入 004（orders.place_id 欄位與 insert 權限）；全新專案跑本檔即可，不必再跑 004。
 -- 使用方式：Supabase Dashboard → SQL Editor → 貼上整份 → Run
 -- 適用於「全新、還沒跑過任何 schema」的專案。若已跑過 001，先執行檔尾的 DROP 區塊。
 -- =====================================================================
@@ -182,7 +183,8 @@ create table public.orders (
   address            text not null,
   lat                double precision,
   lng                double precision,
-  property_info      jsonb not null default '{}',    -- 房屋資訊標籤：
+  place_id           text,                           -- Google place_id；lat/lng 最多快取 30 天，place_id 可永久保存
+  property_info     jsonb not null default '{}',    -- 房屋資訊標籤：
   -- {"building":"公寓|電梯大樓|透天|鐵皮屋","elevator":true,"floor":5,"age":"10年內|10～30年|30年以上|不確定"}
   media_paths        text[] not null default '{}',   -- Storage 路徑（order-media bucket，私有）
   customer_note      text,                           -- 案主補充資訊（例：請按 5 樓）
@@ -330,7 +332,7 @@ grant select, insert, update, delete on public.master_availability  to authentic
 grant select, insert, update, delete on public.master_personal_jobs to authenticated;
 
 grant select on public.orders to authenticated;
-grant insert (category, description, district, address, lat, lng, property_info, media_paths,
+grant insert (category, description, district, address, lat, lng, place_id, property_info, media_paths,
               customer_note, slot_start, slot_end) on public.orders to authenticated;
 grant update (customer_note) on public.orders to authenticated;      -- 案主補充資訊
 
