@@ -23,6 +23,14 @@ export interface DraftGeo {
   district: string;
 }
 
+// 已上傳到 Storage（order-media bucket）的檔案；建立訂單時 path 寫進 orders.media_paths
+export interface DraftMedia {
+  path: string; // {user_id}/{時間}-{亂數}.{副檔名}
+  kind: 'image' | 'video';
+  size: number; // bytes（上傳後的大小）
+  name: string; // 原始檔名，只用來顯示
+}
+
 export interface OrderDraft {
   category?: string;
   description?: string;
@@ -30,13 +38,15 @@ export interface OrderDraft {
   address: string;
   geo?: DraftGeo;
   property: PropertyInfo;
+  media: DraftMedia[];
 }
 
-const empty: OrderDraft = { address: '', property: {} };
+const empty: OrderDraft = { address: '', property: {}, media: [] };
 
 interface Ctx {
   draft: OrderDraft;
-  update: (patch: Partial<OrderDraft>) => void;
+  // 可傳物件，或傳函式（依最新草稿計算，多個上傳同時完成時不會互相覆蓋）
+  update: (patch: Partial<OrderDraft> | ((d: OrderDraft) => Partial<OrderDraft>)) => void;
   reset: () => void;
 }
 const DraftContext = createContext<Ctx | null>(null);
@@ -66,7 +76,7 @@ export function OrderDraftProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     draft,
-    update: (patch) => setDraft((d) => ({ ...d, ...patch })),
+    update: (patch) => setDraft((d) => ({ ...d, ...(typeof patch === 'function' ? patch(d) : patch) })),
     reset: () => setDraft(empty),
   };
   return <DraftContext.Provider value={value}>{children}</DraftContext.Provider>;
