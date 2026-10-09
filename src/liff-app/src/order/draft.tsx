@@ -49,6 +49,7 @@ export interface OrderDraft {
   property: PropertyInfo;
   media: DraftMedia[];
   slot?: DraftSlot;
+  orderId?: string; // 訂單已建立但預授權還沒成功時記住，重試不會重複建單
 }
 
 const empty: OrderDraft = { address: '', property: {}, media: [] };

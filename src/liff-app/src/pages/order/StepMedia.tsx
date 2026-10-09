@@ -202,10 +202,7 @@ export default function StepMedia() {
         ))}
       </div>
 
-      <p className="muted small">
-        照片與影片只用於這筆服務：讓接單師傅評估，並作為日後雙方的證明與處理糾紛的依據。平台不會公開、不用於行銷或 AI
-        訓練，也不提供給第三方。
-      </p>
+      <p className="muted small">照片只用於這次服務與日後證明，平台不會公開或另作他用。</p>
 
       <footer className="footer-bar">
         <button

@@ -58,3 +58,11 @@ export const hhmm = (t: string) => t.slice(0, 5);
 
 // 台北時間的 timestamptz 字串，例：2026-10-10T13:00:00+08:00
 export const taipeiIso = (date: string, time: string) => `${date}T${hhmm(time)}:00+08:00`;
+
+// 10/11（日）下午 13:00–17:00
+export function formatSlot(slot: { start: string; end: string; name: string }): string {
+  const date = slot.start.slice(0, 10);
+  const [y, m, d] = date.split('-').map(Number);
+  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${m}/${d}（${wd}）${slot.name} ${slot.start.slice(11, 16)}–${slot.end.slice(11, 16)}`;
+}

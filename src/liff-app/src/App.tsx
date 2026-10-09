@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
 import Home from './pages/Home';
 import NotFound from './pages/NotFound';
+import OrderDone from './pages/OrderDone';
 import OrderLayout from './pages/order/OrderLayout';
 import StepInfo from './pages/order/StepInfo';
 import StepMedia from './pages/order/StepMedia';
@@ -22,6 +23,7 @@ export default function App() {
             <Route path="slot" element={<StepSlot />} />
             <Route path="confirm" element={<StepConfirm />} />
           </Route>
+          <Route path="/orders/:id" element={<OrderDone />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

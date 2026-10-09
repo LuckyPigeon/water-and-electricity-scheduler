@@ -130,3 +130,19 @@ textarea.input { resize: vertical; }
 .slot-card:disabled { opacity: 0.5; }
 .slot-card.full { background: #f3f4f6; }
 .slot-card .badge { position: absolute; right: 10px; top: -8px; background: var(--err); color: #fff; font-size: 0.7rem; padding: 1px 6px; border-radius: 4px; }
+
+/* ---------- 確認頁／完成頁 ---------- */
+.summary { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 12px; }
+.summary-row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
+.summary-row:last-of-type { border-bottom: 0; }
+.summary-row .strong { font-weight: 700; color: #047a35; }
+.link-btn { background: none; border: 0; color: #2563eb; padding: 8px 0; font-size: 0.9rem; cursor: pointer; }
+.preauth { background: #f7f7f8; border-radius: var(--radius); padding: 12px; }
+.preauth-amount { font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
+.mock-tag { display: inline-block; margin-top: 6px; background: #fff7e0; color: #8a5a00; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; }
+.rules { padding-left: 18px; margin: 12px 0; font-size: 0.9rem; }
+.rules li { margin-bottom: 8px; }
+.agree { display: flex !important; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); font-weight: 600; cursor: pointer; }
+.agree input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.done-icon { width: 64px; height: 64px; margin: 24px auto 8px; border-radius: 50%; background: #e9f9ef; color: #047a35; display: grid; place-items: center; font-size: 2rem; font-weight: 700; }
+.center-text { text-align: center; }
