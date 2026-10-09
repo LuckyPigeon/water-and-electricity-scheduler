@@ -1,0 +1,7 @@
+# 換行符號一律存成 LF（Netlify、Supabase、GitHub 都跑在 Linux 上）
+# Windows 上編輯器存成 CRLF 也沒關係，git add 時會自動轉回 LF
+* text=auto eol=lf
+
+# Windows 批次檔需要 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
