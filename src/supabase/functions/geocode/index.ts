@@ -91,6 +91,10 @@ function pick(r: GoogleResult) {
   for (const v of villages) {
     if (street.startsWith(v)) street = street.slice(v.length);
   }
+  // 備用：Google 沒把村里放進元件時，用格式判斷。
+  // 村里名幾乎都是 2～3 字＋里／村，後面直接接路名；後面若緊接「路街巷段橋道」代表是路名的一部分
+  // （例：「大里路」只有 1 字＋里，不會被刪；「惠來里台灣大道」會刪掉「惠來里」）
+  street = street.replace(/^[\u4e00-\u9fff]{2,3}[里村](?![路街巷段橋道])/, "");
   street = street.trim();
   // → 台中市西屯區台灣大道三段99號（不含郵遞區號、國家、村里）
   const formatted = `${city}${district}${street}`;
