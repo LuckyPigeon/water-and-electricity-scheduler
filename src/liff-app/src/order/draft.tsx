@@ -31,6 +31,15 @@ export interface DraftMedia {
   name: string; // 原始檔名，只用來顯示
 }
 
+// 案主選的理想時段（保證師傅在時段內抵達）；start/end 寫進 orders.slot_start / slot_end
+export interface DraftSlot {
+  date: string; // YYYY-MM-DD（台北）
+  code: string; // time_slots.code
+  name: string; // 上午
+  start: string; // 2026-10-10T09:00:00+08:00
+  end: string;
+}
+
 export interface OrderDraft {
   category?: string;
   description?: string;
@@ -39,6 +48,7 @@ export interface OrderDraft {
   geo?: DraftGeo;
   property: PropertyInfo;
   media: DraftMedia[];
+  slot?: DraftSlot;
 }
 
 const empty: OrderDraft = { address: '', property: {}, media: [] };

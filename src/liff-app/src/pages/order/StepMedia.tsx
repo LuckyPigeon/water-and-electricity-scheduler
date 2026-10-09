@@ -2,7 +2,7 @@
 // 選檔後立刻上傳（LINE 在 iOS 選完相簿有時會重新載入頁面，先傳上去比較不會掉檔）。
 // 上傳完成的檔案存進草稿 draft.media，建立訂單時寫入 orders.media_paths。
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import StepHeader from '../../components/StepHeader';
 import {
@@ -135,6 +135,9 @@ export default function StepMedia() {
     setPending((list) => list.filter((x) => x.id !== p.id));
   }
 
+  // 步驟 1 沒完成就回去（例如直接開這頁的網址）
+  if (!draft.geo || !draft.district) return <Navigate to="/order/new" replace />;
+
   return (
     <div className="page with-footer">
       <StepHeader step={1} />
@@ -199,7 +202,10 @@ export default function StepMedia() {
         ))}
       </div>
 
-      <p className="muted small">照片與影片不會公開，只提供接單師傅評估，以及日後處理問題時作為紀錄。</p>
+      <p className="muted small">
+        照片與影片只用於這筆服務：讓接單師傅評估，並作為日後雙方的證明與處理糾紛的依據。平台不會公開、不用於行銷或 AI
+        訓練，也不提供給第三方。
+      </p>
 
       <footer className="footer-bar">
         <button

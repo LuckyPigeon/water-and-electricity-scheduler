@@ -10,6 +10,12 @@ export interface Category {
 export interface ServiceArea {
   district: string;
 }
+export interface TimeSlot {
+  code: string; // morning / afternoon / evening
+  name: string; // 上午
+  start_time: string; // '09:00:00'（台北時間）
+  end_time: string;
+}
 
 function cached<T>(load: () => PromiseLike<T>) {
   let p: Promise<T> | null = null;
@@ -42,6 +48,16 @@ const loadServiceAreas = cached(async () => {
   return data as ServiceArea[];
 });
 
+const loadTimeSlots = cached(async () => {
+  const { data, error } = await supabase
+    .from('time_slots')
+    .select('code, name, start_time, end_time')
+    .eq('is_active', true)
+    .order('sort_order');
+  if (error) throw new Error('讀取預約時段失敗：' + error.message);
+  return data as TimeSlot[];
+});
+
 function useLoad<T>(load: () => Promise<T>) {
   const [state, setState] = useState<{ data?: T; error?: string }>({});
   useEffect(() => {
@@ -54,3 +70,4 @@ function useLoad<T>(load: () => Promise<T>) {
 
 export const useCategories = () => useLoad(loadCategories);
 export const useServiceAreas = () => useLoad(loadServiceAreas);
+export const useTimeSlots = () => useLoad(loadTimeSlots);

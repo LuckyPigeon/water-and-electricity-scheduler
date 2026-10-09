@@ -6,6 +6,7 @@ import OrderLayout from './pages/order/OrderLayout';
 import StepInfo from './pages/order/StepInfo';
 import StepMedia from './pages/order/StepMedia';
 import StepSlot from './pages/order/StepSlot';
+import StepConfirm from './pages/order/StepConfirm';
 
 // AuthProvider 會先跑 liff.init()；LIFF 處理完 liff.state（深層連結）後才建立 Router，
 // 所以 https://liff.line.me/{LIFF_ID}/order/new 會正確進到 /order/new。
@@ -19,6 +20,7 @@ export default function App() {
             <Route index element={<StepInfo />} />
             <Route path="media" element={<StepMedia />} />
             <Route path="slot" element={<StepSlot />} />
+            <Route path="confirm" element={<StepConfirm />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
