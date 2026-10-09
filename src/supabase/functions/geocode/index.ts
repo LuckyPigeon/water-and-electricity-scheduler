@@ -9,8 +9,8 @@
 // 回應 200
 //   { lat, lng, formatted_address, street, city, district, place_id, precise }
 //   - city / district：「臺」統一成「台」，例：台中市、西屯區
-//   - formatted_address：已去掉郵遞區號與「台灣」
-//   - street：formatted_address 再去掉縣市、行政區後的部分
+//   - formatted_address：縣市＋行政區＋street，例：台中市西屯區台灣大道三段99號
+//   - street：去掉郵遞區號、國家、縣市、行政區、村里後的部分，「号」統一成「號」
 //   - precise：Google 對到門牌（ROOFTOP / RANGE_INTERPOLATED）為 true；
 //              只對到路段或區域中心為 false，前端要提示案主確認
 // 回應 404 { error: "not_found" }：查無結果
@@ -59,7 +59,9 @@ type GoogleResult = {
   geometry: { location: { lat: number; lng: number }; location_type: string };
 };
 
-const tw = (s: string) => s.replaceAll("臺", "台");
+// 「臺」統一成「台」；Google 的中文門牌有時回簡體「号」或「号號」重複
+const tw = (s: string) =>
+  s.replaceAll("臺", "台").replaceAll("号號", "號").replaceAll("号", "號");
 
 function pick(r: GoogleResult) {
   const comps = r.address_components;
@@ -72,13 +74,26 @@ function pick(r: GoogleResult) {
         c.types.includes("administrative_area_level_2")) && /[區鄉鎮市]$/.test(c.long_name)
     )?.long_name ?? "",
   );
+  // 村里（例：惠來里）：從元件取名稱，不用正規表示式猜，避免誤刪「大里路」這類路名
+  const villages = comps
+    .filter((c) =>
+      c.types.some((t) =>
+        ["administrative_area_level_4", "neighborhood", "sublocality", "sublocality_level_1"]
+          .includes(t)
+      ) && /[里村]$/.test(c.long_name)
+    )
+    .map((c) => tw(c.long_name));
 
-  // 例：407台灣台中市西屯區台灣大道三段99號 → 台中市西屯區台灣大道三段99號
-  const formatted = tw(r.formatted_address).replace(/^\d{3,6}/, "").replace(/^台灣/, "");
-  // → 台灣大道三段99號
-  let street = formatted;
+  // 例：407台灣台中市西屯區惠來里台灣大道三段99号號 → 台灣大道三段99號
+  let street = tw(r.formatted_address).replace(/^\d{3,6}/, "").replace(/^台灣/, "");
   if (city && street.startsWith(city)) street = street.slice(city.length);
   if (district && street.startsWith(district)) street = street.slice(district.length);
+  for (const v of villages) {
+    if (street.startsWith(v)) street = street.slice(v.length);
+  }
+  street = street.trim();
+  // → 台中市西屯區台灣大道三段99號（不含郵遞區號、國家、村里）
+  const formatted = `${city}${district}${street}`;
 
   return {
     lat: r.geometry.location.lat,
