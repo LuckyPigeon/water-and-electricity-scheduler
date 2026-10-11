@@ -1,6 +1,6 @@
 # W1｜Supabase 建置步驟
 
-> 最後更新：2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
@@ -31,6 +31,7 @@
 3. 再開一個 New query，把 `003_service_areas_and_time_slots.sql` **整份一次貼上** → **Run**（003 可重複執行）
 4. 再開一個 New query，把 `005_mock_payment.sql` **整份一次貼上** → **Run**（假金流，W2 確認送出頁會用到；可重複執行）
    - `004_orders_place_id.sql` 已併入 002：**全新專案跳過**；只有 10/08 前就跑過 002 的資料庫才需要補跑 004
+   - `006_booking_cutoff_19.sql` 已併入 003：**全新專案跳過**；只有 10/11 前就跑過 003 的資料庫才需要補跑 006
 
 > ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
 
@@ -114,6 +115,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | 項目 | 做法 | 說明 |
 |---|---|---|
 | `005_mock_payment.sql` | SQL Editor 整份執行（見第 2 節第 4 步） | 假金流函式 `mock_authorize(訂單id)`：只允許案主本人、待派單、尚未授權的訂單改成「已授權 $300」，並在 `payment_events` 留一筆 `authorize`。沒跑的話，確認送出頁會停在「預授權失敗」 |
+| `006_booking_cutoff_19.sql` | 只有 10/11 前跑過 003 的資料庫要補跑 | 隔天時段只開放到 19:00（原 21:00）；沒跑的話，19:00～21:00 之間時段頁不給選明天，但資料庫仍會接受，兩邊規則不一致 |
 | `004_orders_place_id.sql` | 只有 10/08 前建的資料庫要補跑 | `orders.place_id`；沒有這個欄位時建立訂單會出現 `place_id` 不存在的錯誤 |
 | Edge Function `geocode` | 照 `functions/geocode/README.md` 部署 | 地址 ↔ 座標（Google Geocoding）。需要 Secret `GOOGLE_MAPS_API_KEY`；**Verify JWT 保持開啟**（與 line-login 相反）；Google Cloud 要只開 Geocoding API、key 限制只能用 Geocoding、每日上限 300 次 |
 
@@ -128,7 +130,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 - `media_urls` 改名 **`media_paths`**：存 Storage 路徑而非網址（bucket 是私有的，要看時再產生 signed URL）
 - **服務區域**改用設定表 `service_areas`（台中），取代 002 原本寫死的文山區、新店區
 - **預約時段**用設定表 `time_slots`：上午 09:00–12:00、下午 13:00–17:00、晚上 18:00–21:00（台灣 21:00 後基本不能施工）
-- **下單檢查**（`check_booking()` ＋ trigger，新增訂單或改期時自動執行）：行政區要開放中；時段必須剛好是三段之一；最早只能訂明天；每晚 21:00 後不開放隔天；只能訂 7 天內（預授權有效天數，待 TapPay 確認）。前端也可 `supabase.rpc('check_booking', …)` 先預檢，回傳 null 代表可下單，否則是可直接顯示的中文錯誤訊息
+- **下單檢查**（`check_booking()` ＋ trigger，新增訂單或改期時自動執行）：行政區要開放中；時段必須剛好是三段之一；最早只能訂明天；每晚 19:00 後不開放隔天（10/11 由 21:00 改為 19:00，見 006）；只能訂 7 天內（預授權有效天數，待 TapPay 確認）。前端也可 `supabase.rpc('check_booking', …)` 先預檢，回傳 null 代表可下單，否則是可直接顯示的中文錯誤訊息
 - **不做「師傅時段重疊」限制**：`slot_start`～`slot_end` 是案主可接受的時段，不是實際施工時間；同一師傅可在同時段接多張順路單，交通來不來得及交給派單邏輯判斷
 - `orders` 已含計畫第三章所有欄位：房屋資訊 `property_info`、當天進度（出發／晚到／抵達／失聯）、開工完工打卡、師傅無法前往（`master_cancelled_at`、`master_cancel_reason`）、取消標記（`cancel_type`：正當／可疑／案主失聯／師傅取消）
 

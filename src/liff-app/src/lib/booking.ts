@@ -1,8 +1,10 @@
-// 預約日期與時段規則（與 003 的 check_booking() 一致；送出前仍會呼叫 check_booking 由資料庫最後把關）
+// 預約日期與時段規則（與資料庫 check_booking() 一致，見 003／006；送出前仍會呼叫 check_booking 由資料庫最後把關）
 // 一律用台北時間計算，不受手機時區設定影響
 
 export const MAX_DAYS = 7; // 預授權有效天數（待 TapPay 確認）
-export const CUTOFF_HOUR = 21; // 每晚 21:00 後不開放隔天時段
+// 隔天時段只開放到 19:00：到 21:00 前的 2 小時可以派單（30 分鐘時限，約輪 4 位師傅）。
+// 免費取消的界線仍是前一晚 21:00，與此無關。
+export const BOOKING_CUTOFF_HOUR = 19;
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -37,7 +39,7 @@ export interface BookableDate {
 }
 
 export function bookableDates(now = taipeiNow()): { dates: BookableDate[]; tomorrowClosed: boolean } {
-  const tomorrowClosed = now.hour >= CUTOFF_HOUR;
+  const tomorrowClosed = now.hour >= BOOKING_CUTOFF_HOUR;
   const first = tomorrowClosed ? 2 : 1;
   const dates: BookableDate[] = [];
   for (let i = first; i <= MAX_DAYS; i++) {

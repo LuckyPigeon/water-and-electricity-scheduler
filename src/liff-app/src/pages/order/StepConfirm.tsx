@@ -64,7 +64,7 @@ export default function StepConfirm() {
           .select('id')
           .single();
         if (insErr) {
-          // check_booking 觸發器的錯誤訊息是中文，可直接顯示（例：21:00 後不開放隔天時段）
+          // check_booking 觸發器的錯誤訊息是中文，可直接顯示（例：19:00 後不開放隔天時段）
           throw new Error(insErr.code === '23514' ? insErr.message : '建立訂單失敗：' + insErr.message);
         }
         orderId = data.id as string;

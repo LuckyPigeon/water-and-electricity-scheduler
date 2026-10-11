@@ -3,7 +3,7 @@
 -- 對齊 2026/10/07 版《MVP實作計劃》：
 --   - 服務區域改為台中部分行政區，改用設定表，之後增減區域不用改程式
 --   - 預約時段改為上午／下午／晚上三段（保證在時段內抵達）
---   - 每晚 21:00 後不開放隔天時段；只開放預授權有效天數內（目前 7 天）
+--   - 每晚 19:00 後不開放隔天時段（10/11 由 21:00 改為 19:00，留時間派單；見 006）；只開放預授權有效天數內（目前 7 天）
 --
 -- 使用方式：已執行過 002 的資料庫，在 SQL Editor 把本檔「整份一次」貼上 → Run
 -- 本檔可重複執行（有 if not exists / on conflict / or replace）
@@ -69,7 +69,7 @@ create or replace function public.check_booking(
 language plpgsql stable security definer set search_path = public as $$
 declare
   c_max_days   constant int  := 7;                  -- 預授權有效天數（待 TapPay 確認）
-  c_cutoff     constant time := '21:00';            -- 每晚 21:00 後不開放隔天
+  c_cutoff     constant time := '19:00';            -- 每晚 19:00 後不開放隔天（留 2 小時派單）
   v_today      date := (p_at at time zone 'Asia/Taipei')::date;
   v_now_time   time := (p_at at time zone 'Asia/Taipei')::time;
   v_slot_date  date := (p_slot_start at time zone 'Asia/Taipei')::date;
@@ -91,7 +91,7 @@ begin
   end if;
 
   if v_slot_date = v_today + 1 and v_now_time >= c_cutoff then
-    return '每晚 21:00 後不開放隔天時段，請改選後天以後';
+    return '每晚 19:00 後不開放隔天時段，請改選後天以後';
   end if;
 
   if v_slot_date > v_today + c_max_days then

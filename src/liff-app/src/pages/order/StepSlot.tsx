@@ -1,5 +1,5 @@
 // 下單步驟 3：預約時段（C-04）
-// - 日期：明天起、7 天內（預授權有效天數）；每晚 21:00 後不開放隔天
+// - 日期：明天起、7 天內（預授權有效天數）；每晚 19:00 後不開放隔天（留時間派單）
 // - 時段：time_slots 設定表（上午／下午／晚上），保證師傅在時段內抵達，確切時間前一晚通知
 // - 「已排滿」要等 W3 派單試排完成才判斷得出來，目前所有時段都可選（fullSlots 先留空）
 import { useMemo, useState } from 'react';
@@ -49,7 +49,7 @@ export default function StepSlot() {
     };
     setChecking(true);
     setError(undefined);
-    // 資料庫最後把關：服務區域、時段、21:00 截止、7 天內
+    // 資料庫最後把關：服務區域、時段、19:00 截止、7 天內
     const { data, error: rpcError } = await supabase.rpc('check_booking', {
       p_district: draft.district,
       p_slot_start: slot.start,
@@ -61,7 +61,7 @@ export default function StepSlot() {
       return;
     }
     if (data) {
-      setError(data as string); // 例：每晚 21:00 後不開放隔天時段，請改選後天以後
+      setError(data as string); // 例：每晚 19:00 後不開放隔天時段，請改選後天以後
       return;
     }
     update({ slot });
@@ -98,7 +98,7 @@ export default function StepSlot() {
             </button>
           ))}
         </div>
-        {tomorrowClosed && <p className="muted small">已過 21:00，明天的時段不開放預約，最早可選後天。</p>}
+        {tomorrowClosed && <p className="muted small">已過 19:00，明天的時段不開放預約，最早可選後天。</p>}
       </section>
 
       <section className="field">
