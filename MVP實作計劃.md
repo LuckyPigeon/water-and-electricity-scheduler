@@ -3,7 +3,7 @@
 > 期間：2026/09/25 – 2026/11/05（6 週，11/06 結訓）
 > 定位：驗證實驗。分兩步：**MVP**（結訓前，水電班同學操作系統、假金流、模擬下單）→ **封測**（MVP 之後約 3 個月，真實金流，師傅是熟識的水電班同學，案主是外來的真實使用者）。
 > 平台角色：只做媒合（類似 Uber、WeMo），不雇用、不指派師傅；師傅可自由接或不接。
-> 最後更新：2026/10/11（W2 進度；技術選型前端改為 Vite＋React＋TypeScript）。2026/10/09（照片使用範圍寫入最簡版條款與上傳畫面）。2026/10/07（地址轉座標採 Google Geocoding，前端改為 React＋Netlify 自動部署；W1 完成；ORS spike 結論：緩衝係數放進最佳化本身〔`speed_factor`／`setup`〕、無地點私人行程以 break 前後各延 30 分表示，見 `ORS/README.md`）。2026/10/07（預約時段改為上午／下午／晚上三段，保證在時段內抵達、確切時間前一晚通知；派單條件 4 改為時段容量試排，接單調整施工時間後再試排；前一晚排程以 `time_windows` 為硬性限制；新增 ORS 試排用量風險）。2026/10/06（預約單取消規則改為前一晚 21:00 為界；每晚 21:00 後不開放隔天時段）。2026/10/05（TapPay 以個人戶申請，行號登記改為月營業額達 8 萬再評估；律師、記帳士事項僅在文件中標註，暫不諮詢。依同學回饋新增：下單房屋資訊標籤、師傅無法前往流程、綜合評分規則；師傅無法前往改由案主選擇撤單或重選時段繼續媒合，預約時段限預授權有效天數內）
+> 最後更新：2026/10/11（W2 進度；技術選型前端改為 Vite＋React＋TypeScript；`orders` 欄位對齊實際資料表：`media_paths`、`place_id`）。2026/10/09（照片使用範圍寫入最簡版條款與上傳畫面）。2026/10/07（地址轉座標採 Google Geocoding，前端改為 React＋Netlify 自動部署；W1 完成；ORS spike 結論：緩衝係數放進最佳化本身〔`speed_factor`／`setup`〕、無地點私人行程以 break 前後各延 30 分表示，見 `ORS/README.md`）。2026/10/07（預約時段改為上午／下午／晚上三段，保證在時段內抵達、確切時間前一晚通知；派單條件 4 改為時段容量試排，接單調整施工時間後再試排；前一晚排程以 `time_windows` 為硬性限制；新增 ORS 試排用量風險）。2026/10/06（預約單取消規則改為前一晚 21:00 為界；每晚 21:00 後不開放隔天時段）。2026/10/05（TapPay 以個人戶申請，行號登記改為月營業額達 8 萬再評估；律師、記帳士事項僅在文件中標註，暫不諮詢。依同學回饋新增：下單房屋資訊標籤、師傅無法前往流程、綜合評分規則；師傅無法前往改由案主選擇撤單或重選時段繼續媒合，預約時段限預授權有效天數內）
 
 ---
 
@@ -89,7 +89,7 @@
 | `master_profiles` | user_id, service_districts[], skills[], start_lat, start_lng, business_address（真實聯絡地址，僅平台可見） |
 | `master_availability` | master_id, date, slot_start, slot_end |
 | `master_personal_jobs` | master_id, date, start, end, lat（選填）, lng（選填）, note（師傅私人行程，僅佔用時段） |
-| `orders` | id, customer_id, category, district, address, lat, lng, **property_info（JSON：建物類型、電梯、樓層、屋齡區間）**, media_urls[], **customer_note（案主補充資訊）**, slot_start, slot_end（案主所選的上午／下午／晚上時段起訖，作為排程 `time_windows`）, default_duration（分類預設）, estimated_duration（師傅調整後）, master_note（師傅補充說明）, **departed_at, delay_minutes, arrived_at, arrived_lat, arrived_lng, unreachable_reported_at, customer_notified_at, contact_released_at**, started_at, completed_at, status, assigned_master_id, recorded_amount（師傅選填，僅紀錄）, platform_fee（封測 = 0）, payment_status, payment_ref, cancelled_at, cancel_reason, **master_cancelled_at, master_cancel_reason**（師傅無法前往）, **cancel_comp_due**（應補償師傅金額，僅紀錄）, **cancel_type**（正當／可疑／案主失聯／師傅取消，後台標記） |
+| `orders` | id, customer_id, category, district, address, lat, lng, place_id（Google 地點編號，可永久保存；lat／lng 依 Google 條款最多快取 30 天）, **property_info（JSON：建物類型、電梯、樓層、屋齡區間）**, media_paths[]（Storage 路徑；bucket 為私有，顯示時再換成短效簽名網址）, **customer_note（案主補充資訊）**, slot_start, slot_end（案主所選的上午／下午／晚上時段起訖，作為排程 `time_windows`）, default_duration（分類預設）, estimated_duration（師傅調整後）, master_note（師傅補充說明）, **departed_at, delay_minutes, arrived_at, arrived_lat, arrived_lng, unreachable_reported_at, customer_notified_at, contact_released_at**, started_at, completed_at, status, assigned_master_id, recorded_amount（師傅選填，僅紀錄）, platform_fee（封測 = 0）, payment_status, payment_ref, cancelled_at, cancel_reason, **master_cancelled_at, master_cancel_reason**（師傅無法前往）, **cancel_comp_due**（應補償師傅金額，僅紀錄）, **cancel_type**（正當／可疑／案主失聯／師傅取消，後台標記） |
 | `dispatch_offers` | order_id, master_id, offered_at, response（等待中／接受／拒絕） |
 | `daily_routes` | master_id, date, stops（JSON：順序、預計抵達時間）, generated_at |
 | `reviews` | id, order_id, reviewer_id, reviewee_id, stars（1–5）, tags[], text（選填）, photo_urls[]（選填，僅上傳者可見）, private_feedback（只給平台看）, created_at, updated_at |
