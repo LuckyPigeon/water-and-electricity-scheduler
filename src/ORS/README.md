@@ -3,7 +3,7 @@
 > 2026/10/07 完成。測試頁：`ors-spike.html`（Chrome 直接開啟，貼上 ORS API key 執行）。
 
 ## 目的
-確認 W3 接單試排、W4 前一晚排程要用的 OpenRouteService 呼叫方式可行（2026/10/11 起派單篩選改由 Supabase 粗估，ORS 只在師傅接單與前一晚排程時呼叫）：
+確認 W3 接單試排、W4 前一晚排程要用的 OpenRouteService 呼叫方式可行（2026/10/11 起派單篩選改由 Supabase 估算，ORS 只在師傅接單與前一晚排程時呼叫）：
 1. API key 可用（`/v2/matrix/driving-car`、`/optimization`）
 2. `/optimization` 帶案主時段 `time_windows` 排出的順序與預計抵達時間合理
 3. 私人行程以 vehicle `breaks` 表示時，路線會繞開
