@@ -63,9 +63,9 @@
 - **為什麼這樣分：** Netlify 免費方案每月 300 點，每次正式部署扣 15 點，約 20 次；點數用完整個網站會被暫停、也不能再部署。分支部署不扣點數，所以開發都在 `dev`。計費週期每月 5 日～下月 4 日。
 - `dev` 是長期分支，合併進 `master` 後**不要刪除**（GitHub PR 合併後不要按 Delete branch），繼續在 `dev` 開發。
 - 若直接改了 `master`（緊急修正），之後要把 `master` 合併回 `dev`。
-- 只改文件、沒動 `src/liff-app` 的推送，`netlify.toml` 會略過建置。
+- 只改文件、沒動 `src/liff-app` 或 `netlify.toml` 的推送，`netlify.toml` 的 `ignore` 規則會略過建置。
 
-**設定狀態（2026/10/11）：** 規則已定，以下尚未完成：Netlify 開啟 `dev` 分支部署、`netlify.toml` 加 `dev` 用的環境變數（開發用 LIFF ID）、LINE Developers 新增開發用 LIFF App、Supabase Edge Functions 的 `ALLOWED_ORIGINS` 加入 dev 網址。
+**設定狀態（2026/10/12）：** Netlify 已開啟 `dev` 分支部署；`netlify.toml` 的 `[context.branch-deploy.environment]` 讓分支部署改用開發用 LIFF（`2011777498-RK48dV05`，Endpoint 為 dev 網址；Netlify 把 `dev` 當保留字，所以不能寫 `[context.dev]`）；Supabase `ALLOWED_ORIGINS` 已加入 dev 網址。開發時用 `https://liff.line.me/2011777498-RK48dV05` 在 LINE 開啟。
 
 ## 專案結構
 

@@ -1,18 +1,28 @@
-# Netlify 設定（GitHub push 到 master 後自動建置部署）
+# Netlify 設定
+#   master → 正式部署（每次扣 15 點，只在里程碑合併）
+#   dev    → 分支部署 https://dev--water-and-electricity-demo.netlify.app（不扣點數，日常開發）
+# 見 README「開發與部署流程」
 # 前端只放可公開的值；Secret key / service_role key 絕對不能放這裡。
 
 [build]
   base    = "src/liff-app"
   command = "npm run build"
   publish = "dist"          # 相對於 base，也就是 src/liff-app/dist
-  # 只有 src/liff-app/ 有變動才重新建置（只改文件不會浪費建置時間）
-  ignore  = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+  # 只有 src/liff-app/ 或 netlify.toml（環境變數）有變動才重新建置，只改文件不建置。
+  # 這個分支第一次部署（沒有上次的紀錄）或重試同一個 commit 時，一律建置。
+  # 路徑相對於 base（src/liff-app），所以 netlify.toml 寫成 ../../netlify.toml
+  ignore  = '[ -z "$CACHED_COMMIT_REF" ] || [ "$CACHED_COMMIT_REF" = "$COMMIT_REF" ] && exit 1; git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../../netlify.toml'
 
 [build.environment]
   NODE_VERSION = "22"
   VITE_LIFF_ID = "2011777498-Au7FcuOy"
   VITE_SUPABASE_URL = "https://wbyniwciaahfxkyfovfi.supabase.co"
   VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_P-bHwJRdL08BzzIrLzWHlw_dgdBFOBI"
+
+# 分支部署（目前只開放 dev）改用開發用 LIFF App（Endpoint = dev 網址），其他設定沿用上面
+# 注意：Netlify 把「dev」當保留字（[context.dev] 是本機 Netlify Dev 用的），所以用 branch-deploy
+[context.branch-deploy.environment]
+  VITE_LIFF_ID = "2011777498-RK48dV05"
 
 # SPA：任何路徑都回 index.html，交給 React Router
 # （LIFF 深層連結 https://liff.line.me/{LIFF_ID}/order/new 會打到 /order/new）
