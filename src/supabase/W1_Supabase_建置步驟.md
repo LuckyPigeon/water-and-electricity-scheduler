@@ -1,6 +1,6 @@
 # W1｜Supabase 建置步驟
 
-> 最後更新：2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
@@ -29,10 +29,12 @@
 1. 左側 **SQL Editor** → New query
 2. 把 `002_init_schema_v2.sql` **整份一次貼上** → **Run**
 3. 再開一個 New query，把 `003_service_areas_and_time_slots.sql` **整份一次貼上** → **Run**（003 可重複執行）
+4. 再開一個 New query，把 `005_mock_payment.sql` **整份一次貼上** → **Run**（假金流，W2 確認送出頁會用到；可重複執行）
+   - `004_orders_place_id.sql` 已併入 002：**全新專案跳過**；只有 10/08 前就跑過 002 的資料庫才需要補跑 004
 
 > ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
 
-4. 執行檢查查詢：
+5. 執行檢查查詢：
 ```sql
 select table_name from information_schema.tables
 where table_schema = 'public' order by 1;
@@ -42,11 +44,19 @@ where n.nspname = 'public' and t.typtype = 'e' order by 1;
 ```
    - 資料表 **11 張**：`category_defaults`、`daily_routes`、`dispatch_offers`、`master_availability`、`master_personal_jobs`、`master_profiles`、`orders`、`payment_events`、`service_areas`、`time_slots`、`users`（只跑 002 時是 9 張）
    - enum **7 個**：`cancel_type`、`offer_response`、`order_status`、`payment_action`、`payment_status`、`service_domain`、`user_role`
-5. 到 **Storage** 確認有 `order-media` bucket（Private、50MB 上限）
-6. 確認服務區域與時段：
+6. 到 **Storage** 確認有 `order-media` bucket（Private、50MB 上限）
+7. 確認服務區域與時段：
 ```sql
 select district from public.service_areas where is_active order by sort_order;   -- 預設市區 8 區
 select name, start_time, end_time from public.time_slots order by sort_order;    -- 上午／下午／晚上
+```
+8. 確認 W2 需要的欄位與函式都在：
+```sql
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'orders' and column_name = 'place_id';   -- 1 筆
+
+select proname from pg_proc where pronamespace = 'public'::regnamespace
+  and proname in ('check_booking', 'mock_authorize') order by 1;                        -- 2 筆
 ```
 
 ### 調整服務區域
@@ -55,7 +65,7 @@ select name, start_time, end_time from public.time_slots order by sort_order;   
 ### 需要重來時
 數量不對（例如只有 8 張表、6 個 enum）代表建到一半，修補不如重來：
 1. 執行 `002_init_schema_v2.sql` 檔尾「需要重來時才用」區塊（把每行開頭的 `-- ` 拿掉，只執行這段），另外執行 `drop table if exists public.service_areas, public.time_slots cascade; drop function if exists public.check_booking(text, timestamptz, timestamptz, timestamptz), public.orders_validate_booking() cascade;`
-2. 依序把 002、003 各自整份執行一次
+2. 依序把 002、003、005 各自整份執行一次
 3. 重跑檢查查詢
 
 ## 3. 時區（建議）
@@ -99,6 +109,18 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 
 ---
 
+## W2 新增：下單流程需要的後端
+
+| 項目 | 做法 | 說明 |
+|---|---|---|
+| `005_mock_payment.sql` | SQL Editor 整份執行（見第 2 節第 4 步） | 假金流函式 `mock_authorize(訂單id)`：只允許案主本人、待派單、尚未授權的訂單改成「已授權 $300」，並在 `payment_events` 留一筆 `authorize`。沒跑的話，確認送出頁會停在「預授權失敗」 |
+| `004_orders_place_id.sql` | 只有 10/08 前建的資料庫要補跑 | `orders.place_id`；沒有這個欄位時建立訂單會出現 `place_id` 不存在的錯誤 |
+| Edge Function `geocode` | 照 `functions/geocode/README.md` 部署 | 地址 ↔ 座標（Google Geocoding）。需要 Secret `GOOGLE_MAPS_API_KEY`；**Verify JWT 保持開啟**（與 line-login 相反）；Google Cloud 要只開 Geocoding API、key 限制只能用 Geocoding、每日上限 300 次 |
+
+**W2 端到端確認：** 在 LINE 從頭下一筆單 → 完成頁顯示「預約已送出」→ Table Editor 的 `orders` 多一筆（`payment_status = authorized`、`media_paths` 有路徑、`place_id` 有值），`payment_events` 多一筆 `authorize`、金額 300。
+
+---
+
 ## 資料表設計重點（與實作計畫的差異）
 - **時間欄位一律 `timestamptz`**（`slot_start`／`slot_end`），取代原本的 `date`＋時間；查隔天行程用 `at time zone 'Asia/Taipei'`
 - **`category_defaults`**：分類＋預設施工時間（水龍頭 30 分、燈具 45 分、馬桶 60 分…）＋ **`domain`（水／電／皆可）**；下單時自動帶入 `default_duration` 與 `estimated_duration`。`domain` 封測期間用來累積各領域完成量，正式版計算媒合分數
@@ -112,7 +134,8 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 
 ## 權限設計
 - 前端只能**讀資料**、**新增訂單**（只能填分類、地址、房屋資訊、時段、照片等欄位）、改自己的設定／時段／私人行程、改自己訂單的**案主補充資訊**
-- 派單、接單、出發、抵達、開工、完工、取消、假金流全部走 Edge Function（service_role），使用者無法自行修改 `status`、`payment_status`、`assigned_master_id`
+- 派單、接單、出發、抵達、開工、完工、取消全部走 Edge Function（service_role），使用者無法自行修改 `status`、`payment_status`、`assigned_master_id`
+- 假金流（MVP）用資料庫函式 `mock_authorize`（`security definer`，函式內檢查必須是案主本人、待派單、尚未授權）；封測換 TapPay 時改走 Edge Function，前端呼叫的介面（`lib/payment.ts`）不變
 - **平常不交換聯絡方式**：每個人只看得到自己的 `users` 資料（含電話）；要顯示對方姓名時呼叫 `counterpart_name(訂單id)`，只回傳姓名。交換聯絡方式留給第二層 `contact_exchanges`
 - 派單階段師傅只看得到訂單內容與照片（看不到案主電話）
 - 照片影片路徑規則：`{使用者 id}/{檔名}`，只能上傳到自己的資料夾
