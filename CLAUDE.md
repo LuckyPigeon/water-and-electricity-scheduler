@@ -1,0 +1,28 @@
+# CLAUDE.md — 水電預約小幫手
+
+給在這個 repo 工作的 Claude 對話看的規則。專案背景見 `README.md`，規劃見 `MVP實作計劃.md`（派單與排程的名詞與流程在第六章「派單與排程總覽」）。
+
+## 分支與部署（最重要）
+
+- **所有改動一律提交、推送到 `dev` 分支，不要直接推 `master`。**
+- `master` 是正式站。Netlify 免費方案每月 300 點，每次正式部署（`master` 有動到 `src/liff-app`）扣 15 點，點數用完整個網站會被暫停、也不能再部署。`dev` 的分支部署不扣點數。
+- 只有使用者明確要求（例如要給同學測試）才把 `dev` 合併進 `master`。合併後 `dev` 保留，不要刪除。
+- 使用者若直接改了 `master`，先把 `master` 合併回 `dev` 再繼續開發。
+- 分支部署設定狀態見 `README.md`「開發與部署流程」；尚未完成前，避免把動到 `src/liff-app` 的改動推到 `master`。
+
+## Commit
+
+- 使用者常要求「每個點一筆 commit」或「同主題合成一筆」，照使用者當次指示。
+- Commit 訊息用繁體中文或英文皆可，維持既有風格（例：`docs(MVP計劃): …`、`Liff-App: …`、`fix(geocode): …`）。
+
+## 文件同步
+
+- `MVP實作計劃.md`、`MVP_User_Stories.md`、`理想階段計劃.md` 在 claude.ai Project 有同步副本（Project 內 User Stories 的路徑是 `claude/MVP User Stories`）。改了這三份，合併到 `master` 時記得同步到 Project。
+- 規則改變時，相關段落要一起改：計劃第六章、第八章指標、第九章風險、User Stories 的驗收條件與端到端劇本、理想階段計劃。
+
+## 程式
+
+- 前端：`src/liff-app`（Vite＋React＋TypeScript）。改完先 `npm run build`、`npm run lint`。
+- 資料庫：`src/supabase/0xx_*.sql` 依編號累加；已上線的資料庫要補跑的變更另開新編號檔，並在 `W1_Supabase_建置步驟.md` 註明。使用者在 Supabase SQL Editor 手動執行。
+- Edge Functions：`src/supabase/functions/*`，使用者在 Supabase Dashboard 貼上部署。
+- 時間一律以台北時間計算（`Asia/Taipei`），不要依賴裝置時區。

@@ -53,6 +53,20 @@
 | 路線排程 | OpenRouteService `/optimization` |
 | 金流 | MVP 假金流 → 封測 TapPay |
 
+## 開發與部署流程
+
+| 分支 | 用途 | Netlify | 測試用 LIFF |
+|---|---|---|---|
+| `dev` | 日常開發，所有改動先推這裡 | 分支部署 `https://dev--water-and-electricity-demo.netlify.app`（不扣點數） | 開發用 LIFF App |
+| `master` | 正式站，只在里程碑（例如給同學測試）由 `dev` 合併進來 | 正式部署 `https://water-and-electricity-demo.netlify.app`（每次扣 15 點） | 正式 LIFF App |
+
+- **為什麼這樣分：** Netlify 免費方案每月 300 點，每次正式部署扣 15 點，約 20 次；點數用完整個網站會被暫停、也不能再部署。分支部署不扣點數，所以開發都在 `dev`。計費週期每月 5 日～下月 4 日。
+- `dev` 是長期分支，合併進 `master` 後**不要刪除**（GitHub PR 合併後不要按 Delete branch），繼續在 `dev` 開發。
+- 若直接改了 `master`（緊急修正），之後要把 `master` 合併回 `dev`。
+- 只改文件、沒動 `src/liff-app` 的推送，`netlify.toml` 會略過建置。
+
+**設定狀態（2026/10/11）：** 規則已定，以下尚未完成：Netlify 開啟 `dev` 分支部署、`netlify.toml` 加 `dev` 用的環境變數（開發用 LIFF ID）、LINE Developers 新增開發用 LIFF App、Supabase Edge Functions 的 `ALLOWED_ORIGINS` 加入 dev 網址。
+
 ## 專案結構
 
 ```
@@ -60,6 +74,7 @@
 ├── MVP_User_Stories.md     # User Story 與驗收清單
 ├── 理想階段計劃.md          # 正式上線後的功能藍圖與商業模式
 ├── netlify.toml            # Netlify 自動部署設定
+├── CLAUDE.md               # 給 Claude Code 對話的工作規則（分支、部署、文件同步）
 └── src/
     ├── liff-app/           # LIFF 前端（React，W2 起）
     ├── liff-web/           # W1 登入測試頁（React 版上線後移除）
