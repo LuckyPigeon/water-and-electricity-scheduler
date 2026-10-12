@@ -33,16 +33,49 @@ function slotText(start: string, end: string) {
 
 export default function OrderDone() {
   const { id } = useParams();
+  // undefined：載入中；null：查無此單；物件：查到
   const [order, setOrder] = useState<OrderRow | null>();
+  // 網路斷線或伺服器錯誤，和「查無此單」分開，避免案主以為訂單不見了
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
+    let cancelled = false;
     supabase
       .from('orders')
       .select('id, address, slot_start, slot_end, status, payment_status, payment_ref')
       .eq('id', id!)
       .maybeSingle()
-      .then(({ data }) => setOrder((data as OrderRow) ?? null));
-  }, [id]);
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        // 22P02：網址裡的編號不是合法 uuid，當作查無此單
+        if (error && error.code !== '22P02') {
+          setLoadError(true);
+          return;
+        }
+        setOrder((data as OrderRow) ?? null);
+      }, () => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reloadKey]);
 
+  const retry = () => {
+    setLoadError(false);
+    setOrder(undefined);
+    setReloadKey((k) => k + 1);
+  };
+
+  if (loadError)
+    return (
+      <div className="page">
+        <h2>載入失敗</h2>
+        <p className="muted">可能是網路不穩，您的預約不受影響，請稍後再試。</p>
+        <button className="btn" onClick={retry}>重新載入</button>
+      </div>
+    );
   if (order === undefined) return <div className="center muted">載入中…</div>;
   if (order === null)
     return (
