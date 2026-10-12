@@ -60,8 +60,7 @@ type GoogleResult = {
 };
 
 // 「臺」統一成「台」；Google 的中文門牌有時回簡體「号」或「号號」重複
-const tw = (s: string) =>
-  s.replaceAll("臺", "台").replaceAll("号號", "號").replaceAll("号", "號");
+const tw = (s: string) => s.replaceAll("臺", "台").replace(/号號?/g, "號");
 
 function pick(r: GoogleResult) {
   const comps = r.address_components;
@@ -74,28 +73,15 @@ function pick(r: GoogleResult) {
         c.types.includes("administrative_area_level_2")) && /[區鄉鎮市]$/.test(c.long_name)
     )?.long_name ?? "",
   );
-  // 村里（例：惠來里）：從元件取名稱，不用正規表示式猜，避免誤刪「大里路」這類路名
-  const villages = comps
-    .filter((c) =>
-      c.types.some((t) =>
-        ["administrative_area_level_4", "neighborhood", "sublocality", "sublocality_level_1"]
-          .includes(t)
-      ) && /[里村]$/.test(c.long_name)
-    )
-    .map((c) => tw(c.long_name));
 
   // 例：407台灣台中市西屯區惠來里台灣大道三段99号號 → 台灣大道三段99號
   let street = tw(r.formatted_address).replace(/^\d{3,6}/, "").replace(/^台灣/, "");
   if (city && street.startsWith(city)) street = street.slice(city.length);
   if (district && street.startsWith(district)) street = street.slice(district.length);
-  for (const v of villages) {
-    if (street.startsWith(v)) street = street.slice(v.length);
-  }
-  // 備用：Google 沒把村里放進元件時，用格式判斷。
+  // 村里：Google 實測不會放進 address_components，只能用格式判斷。
   // 村里名幾乎都是 2～3 字＋里／村，後面直接接路名；後面若緊接「路街巷段橋道」代表是路名的一部分
   // （例：「大里路」只有 1 字＋里，不會被刪；「惠來里台灣大道」會刪掉「惠來里」）
-  street = street.replace(/^[\u4e00-\u9fff]{2,3}[里村](?![路街巷段橋道])/, "");
-  street = street.trim();
+  street = street.replace(/^[\u4e00-\u9fff]{2,3}[里村](?![路街巷段橋道])/, "").trim();
   // → 台中市西屯區台灣大道三段99號（不含郵遞區號、國家、村里）
   const formatted = `${city}${district}${street}`;
 
@@ -103,7 +89,7 @@ function pick(r: GoogleResult) {
     lat: r.geometry.location.lat,
     lng: r.geometry.location.lng,
     formatted_address: formatted,
-    street: street.trim(),
+    street,
     city,
     district,
     place_id: r.place_id,
