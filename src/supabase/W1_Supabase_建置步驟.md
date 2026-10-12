@@ -115,7 +115,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | 項目 | 做法 | 說明 |
 |---|---|---|
 | `005_mock_payment.sql` | SQL Editor 整份執行（見第 2 節第 4 步） | 假金流函式 `mock_authorize(訂單id)`：只允許案主本人、待派單、尚未授權的訂單改成「已授權 $300」，並在 `payment_events` 留一筆 `authorize`。沒跑的話，確認送出頁會停在「預授權失敗」 |
-| `006_booking_cutoff_19.sql` | 只有 10/11 前跑過 003 的資料庫要補跑 | 隔天時段只開放到 19:00（原 21:00）；沒跑的話，19:00～21:00 之間時段頁不給選明天，但資料庫仍會接受，兩邊規則不一致 |
+| `006_booking_cutoff_19.sql` | 只有 10/11 前跑過 003 的資料庫要補跑 | 隔天時段只開放到 19:00（原 21:00）；沒跑的話，前端已是 19:00，資料庫仍是 21:00：19:00～21:00 之間時段頁不顯示明天，但資料庫仍會接受明天的單，兩邊規則不一致 |
 | `004_orders_place_id.sql` | 只有 10/08 前建的資料庫要補跑 | `orders.place_id`；沒有這個欄位時建立訂單會出現 `place_id` 不存在的錯誤 |
 | Edge Function `geocode` | 照 `functions/geocode/README.md` 部署 | 地址 ↔ 座標（Google Geocoding）。需要 Secret `GOOGLE_MAPS_API_KEY`；**Verify JWT 保持開啟**（與 line-login 相反）；Google Cloud 要只開 Geocoding API、key 限制只能用 Geocoding、每日上限 300 次 |
 
