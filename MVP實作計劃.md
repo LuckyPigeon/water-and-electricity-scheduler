@@ -3,7 +3,7 @@
 > 期間：2026/09/25 – 2026/11/05（6 週，11/06 結訓）
 > 定位：驗證實驗。分兩步：**MVP**（結訓前，水電班同學操作系統、假金流、模擬下單）→ **封測**（MVP 之後約 3 個月，真實金流，師傅是熟識的水電班同學，案主是外來的真實使用者）。
 > 平台角色：只做媒合（類似 Uber、WeMo），不雇用、不指派師傅；師傅可自由接或不接。
-> 最後更新：2026/10/12（W2：手機真機確認 19:00～21:00 之間隔天時段已關閉）。2026/10/12（「防止重複接單」依情況顯示不同提示：同一位師傅連按兩次視為接單成功，不顯示「已改派」）。2026/10/12（W2 進度：iOS 真機端到端完成）。2026/10/11（技術選型前端註明分支規則：開發推 `dev`，里程碑才合併到 `master`）。2026/10/11（隔天時段改為只開放到 19:00，留 2 小時派單；21:00 時還沒人接的隔天單，系統推播案主改時段或撤單；免費取消界線仍為前一晚 21:00）。2026/10/11（第六章新增「派單與排程總覽」：名詞表、一張訂單從頭到尾的例子、流程圖、常見疑問，各規則補上原因；派出 30 分鐘未回應由系統自動改派（只在 08:00～21:00 計時），取代手動改派；所有師傅都排不進時系統自動推播案主改時段或撤單；師傅把施工時間改回預設仍排不進視同系統估錯；「接單防呆」改稱「防止重複接單」並說明情境）。2026/10/11（派單改為 Supabase 估算篩選，ORS 只在師傅接單試排與前一晚排程時呼叫；新增 `dispatch_trials` 紀錄表、估算準確度指標與決策規則、系統估錯與自架 VROOM 備案。W2 進度；技術選型前端改為 Vite＋React＋TypeScript；`orders` 欄位對齊實際資料表：`media_paths`、`place_id`）。2026/10/09（照片使用範圍寫入最簡版條款與上傳畫面）。2026/10/07（地址轉座標採 Google Geocoding，前端改為 React＋Netlify 自動部署；W1 完成；ORS spike 結論：緩衝係數放進最佳化本身〔`speed_factor`／`setup`〕、無地點私人行程以 break 前後各延 30 分表示，見 `ORS/README.md`）。2026/10/07（預約時段改為上午／下午／晚上三段，保證在時段內抵達、確切時間前一晚通知；派單條件 4 改為時段容量試排，接單調整施工時間後再試排；前一晚排程以 `time_windows` 為硬性限制；新增 ORS 試排用量風險）。2026/10/06（預約單取消規則改為前一晚 21:00 為界；每晚 21:00 後不開放隔天時段）。2026/10/05（TapPay 以個人戶申請，行號登記改為月營業額達 8 萬再評估；律師、記帳士事項僅在文件中標註，暫不諮詢。依同學回饋新增：下單房屋資訊標籤、師傅無法前往流程、綜合評分規則；師傅無法前往改由案主選擇撤單或重選時段繼續媒合，預約時段限預授權有效天數內）
+> 最後更新：2026/10/13（W3 開工：派單資料層 `007`、Edge Function `dispatch`、`008` 每 5 分鐘排程、師傅設定／私人行程／接單頁／改時段頁／後台派單列表程式完成，待部署實測；師傅可接時段改為每週固定時段 `master_weekly_slots`；派單條件 2 的私人行程改為「佔用時段容量」；估算係數集中在 `dispatch_settings`）。2026/10/12（W2：手機真機確認 19:00～21:00 之間隔天時段已關閉）。2026/10/12（「防止重複接單」依情況顯示不同提示：同一位師傅連按兩次視為接單成功，不顯示「已改派」）。2026/10/12（W2 進度：iOS 真機端到端完成）。2026/10/11（技術選型前端註明分支規則：開發推 `dev`，里程碑才合併到 `master`）。2026/10/11（隔天時段改為只開放到 19:00，留 2 小時派單；21:00 時還沒人接的隔天單，系統推播案主改時段或撤單；免費取消界線仍為前一晚 21:00）。2026/10/11（第六章新增「派單與排程總覽」：名詞表、一張訂單從頭到尾的例子、流程圖、常見疑問，各規則補上原因；派出 30 分鐘未回應由系統自動改派（只在 08:00～21:00 計時），取代手動改派；所有師傅都排不進時系統自動推播案主改時段或撤單；師傅把施工時間改回預設仍排不進視同系統估錯；「接單防呆」改稱「防止重複接單」並說明情境）。2026/10/11（派單改為 Supabase 估算篩選，ORS 只在師傅接單試排與前一晚排程時呼叫；新增 `dispatch_trials` 紀錄表、估算準確度指標與決策規則、系統估錯與自架 VROOM 備案。W2 進度；技術選型前端改為 Vite＋React＋TypeScript；`orders` 欄位對齊實際資料表：`media_paths`、`place_id`）。2026/10/09（照片使用範圍寫入最簡版條款與上傳畫面）。2026/10/07（地址轉座標採 Google Geocoding，前端改為 React＋Netlify 自動部署；W1 完成；ORS spike 結論：緩衝係數放進最佳化本身〔`speed_factor`／`setup`〕、無地點私人行程以 break 前後各延 30 分表示，見 `ORS/README.md`）。2026/10/07（預約時段改為上午／下午／晚上三段，保證在時段內抵達、確切時間前一晚通知；派單條件 4 改為時段容量試排，接單調整施工時間後再試排；前一晚排程以 `time_windows` 為硬性限制；新增 ORS 試排用量風險）。2026/10/06（預約單取消規則改為前一晚 21:00 為界；每晚 21:00 後不開放隔天時段）。2026/10/05（TapPay 以個人戶申請，行號登記改為月營業額達 8 萬再評估；律師、記帳士事項僅在文件中標註，暫不諮詢。依同學回饋新增：下單房屋資訊標籤、師傅無法前往流程、綜合評分規則；師傅無法前往改由案主選擇撤單或重選時段繼續媒合，預約時段限預授權有效天數內）
 
 ---
 
@@ -87,11 +87,12 @@
 |---|---|
 | `users` | id, line_user_id, role（案主／師傅／管理者）, name, phone |
 | `master_profiles` | user_id, service_districts[], skills[], start_lat, start_lng, business_address（真實聯絡地址，僅平台可見） |
-| `master_availability` | master_id, date, slot_start, slot_end |
+| `master_weekly_slots` | master_id, weekday（0＝週日）, slot_code（上午／下午／晚上）：師傅每週固定可接時段（W3 起取代 `master_availability`，師傅不用每週重填；臨時不能接用私人行程佔掉） |
+| `dispatch_settings` | 估算係數單列設定表：繞路係數 1.4、市區車速 30 km/h、每站 10 分、容量 80%、無地點私人行程緩衝 30 分、回應時限 30 分、計時 08:00～21:00、派單截止 21:00（依 `dispatch_trials` 校正時只改這張表） |
 | `master_personal_jobs` | master_id, date, start, end, lat（選填）, lng（選填）, note（師傅私人行程，僅佔用時段） |
-| `orders` | id, customer_id, category, district, address, lat, lng, place_id（Google 地點編號，可永久保存；lat／lng 依 Google 條款最多快取 30 天）, **property_info（JSON：建物類型、電梯、樓層、屋齡區間）**, media_paths[]（Storage 路徑；bucket 為私有，顯示時再換成短效簽名網址）, **customer_note（案主補充資訊）**, slot_start, slot_end（案主所選的上午／下午／晚上時段起訖，作為排程 `time_windows`）, default_duration（分類預設）, estimated_duration（師傅調整後）, master_note（師傅補充說明）, **departed_at, delay_minutes, arrived_at, arrived_lat, arrived_lng, unreachable_reported_at, customer_notified_at, contact_released_at**, started_at, completed_at, status, assigned_master_id, recorded_amount（師傅選填，僅紀錄）, platform_fee（封測 = 0）, payment_status, payment_ref, cancelled_at, cancel_reason, **master_cancelled_at, master_cancel_reason**（師傅無法前往）, **cancel_comp_due**（應補償師傅金額，僅紀錄）, **cancel_type**（正當／可疑／案主失聯／師傅取消，後台標記） |
-| `dispatch_offers` | order_id, master_id, offered_at, response（等待中／接受／拒絕／逾時／排不進）, responded_at（逾時：只在 08:00～21:00 計時滿 30 分鐘） |
-| `dispatch_trials` | id, order_id, master_id, estimated_ok（Supabase 估算結果）, ors_ok（ORS 試排結果）, duration_used（試排用的施工時間）, detail（JSON：ORS 回傳的未排入原因等）, created_at（每次接單試排一筆，用於第八章估算準確度指標） |
+| `orders` | id, customer_id, category, district, address, lat, lng, place_id（Google 地點編號，可永久保存；lat／lng 依 Google 條款最多快取 30 天）, **property_info（JSON：建物類型、電梯、樓層、屋齡區間）**, media_paths[]（Storage 路徑；bucket 為私有，顯示時再換成短效簽名網址）, **customer_note（案主補充資訊）**, slot_start, slot_end（案主所選的上午／下午／晚上時段起訖，作為排程 `time_windows`）, default_duration（分類預設）, estimated_duration（師傅調整後）, master_note（師傅補充說明）, **departed_at, delay_minutes, arrived_at, arrived_lat, arrived_lng, unreachable_reported_at, customer_notified_at, contact_released_at**, started_at, completed_at, status, assigned_master_id, recorded_amount（師傅選填，僅紀錄）, platform_fee（封測 = 0）, payment_status, payment_ref, cancelled_at, cancel_reason, **master_cancelled_at, master_cancel_reason**（師傅無法前往）, **cancel_comp_due**（應補償師傅金額，僅紀錄）, **cancel_type**（正當／可疑／案主失聯／師傅取消，後台標記）, needs_reschedule_at（所有師傅都排不進、已推播案主改時段）, reschedule_count, accepted_at |
+| `dispatch_offers` | order_id, master_id, offered_at, deadline_at（回應期限）, close_note, response（等待中／接受／拒絕／逾時／排不進／撤回）, responded_at（逾時：只在 08:00～21:00 計時滿 30 分鐘） |
+| `dispatch_trials` | id, order_id, master_id, estimated_ok（Supabase 估算結果）, ors_ok（ORS 試排結果）, duration_used（試排用的施工時間）, lengthened（是否調長）, outcome（接單成功／請縮短／排不進改派／ORS 錯誤）, detail（JSON：ORS 回傳的未排入原因等）, created_at（每次接單試排一筆，用於第八章估算準確度指標） |
 | `daily_routes` | master_id, date, stops（JSON：順序、預計抵達時間）, generated_at |
 | `reviews` | id, order_id, reviewer_id, reviewee_id, stars（1–5）, tags[], text（選填）, photo_urls[]（選填，僅上傳者可見）, private_feedback（只給平台看）, created_at, updated_at |
 | `disputes` | 見第五章 |
@@ -222,7 +223,7 @@ flowchart TD
 
 ### 派單條件
 1. 服務區域包含訂單行政區
-2. 該時段有開放、且沒有其他預約或私人行程（私人行程沒有地點時，前後各加 30 分鐘緩衝當作交通時間）
+2. 師傅每週可接時段有開這個時段；私人行程佔用該時段的時間計入條件 4 的容量（私人行程沒有地點時，前後各加 30 分鐘緩衝當作交通時間）。原因：一個時段 3～4 小時，有 1 小時私人行程時仍可能塞得下一張小單
 3. 具備對應技能
 4. **時段容量估算（資料庫計算，不呼叫 ORS）：** 加總該師傅在這個時段已接與已派出未回覆的訂單，每單算「施工邊界時間＋估算交通時間（直線距離 × 繞路係數約 1.4 ÷ 市區平均車速，每站另加 10 分鐘）」；加上這張新單後不超過時段長度約 80%，才算還有容量。係數都是初始值，依 `dispatch_trials` 紀錄校正
 5. 不在 `dispatch_offers` 裡拒絕過、逾時過或試排排不進過此單
@@ -410,7 +411,7 @@ MVP 為假實作，封測起換成 TapPay 實作，介面與畫面不變。
 |---|---|---|
 | W1｜9/25–10/01 | LINE Developers（Channel、LIFF、官方帳號、Messaging API）、Supabase 專案與資料表、LIFF 登入綁定與 RLS、ORS spike（用 3 個地址呼叫 `/optimization`）—— **10/07 全部完成**（推播實測成功；spike 結論見 `ORS/README.md`） | 約 23 |
 | W2｜10/02–10/08 | 下單表單（分類、限台中部分行政區域、地址、定位、**房屋資訊標籤**）、照片／影片上傳（iOS 真機測試）、預約時段（上午／下午／晚上，限預授權有效天數內）、預授權確認頁（假金流，含理想時段、取消、失聯與師傅無法前往規則說明與勾選）、同學訪談 2～3 位（已完成）—— **10/09 程式完成**（下單四步驟：需求與地址、照片／影片、預約時段、確認送出；Edge Function `geocode`；假金流 `005_mock_payment.sql`）。**10/12 iOS 真機端到端完成**（下單寫入 `orders`、假金流寫入 `payment_events`；`005`、`006` 已執行）。10/12 真機確認 19:00～21:00 之間隔天時段已關閉。待驗證：Android 真機；「已排滿」需要師傅與派單資料才能判斷，畫面已備好，判斷依原計畫於 W3 接上 | 約 31 |
-| W3｜10/09–10/15 | 師傅設定頁（含真實聯絡地址）、私人行程、派單邏輯（Supabase 估算篩選；接單時 ORS 試排，排不進自動改派）與 Flex Message 推播、接單／拒絕頁（預估時間可調並再試排、補充說明、房屋資訊顯示、**「無法前往」按鈕**）、時段已排滿提示、逾時自動改派（30 分鐘，08:00～21:00 計時）、所有師傅都排不進時推播案主與改時段頁、後台派單狀態列表（只供查看） | 約 42～48 |
+| W3｜10/09–10/15 | 師傅設定頁（含真實聯絡地址）、私人行程、派單邏輯（Supabase 估算篩選；接單時 ORS 試排，排不進自動改派）與 Flex Message 推播、接單／拒絕頁（預估時間可調並再試排、補充說明、房屋資訊顯示、**「無法前往」按鈕**）、時段已排滿提示、逾時自動改派（30 分鐘，08:00～21:00 計時）、所有師傅都排不進時推播案主與改時段頁、後台派單狀態列表（只供查看） —— **10/13 程式完成，待部署實測**（`007_dispatch.sql` 本機 Postgres 測試通過；Edge Function `dispatch`；`008` pg_cron 每 5 分鐘 tick；前端 `/master`、`/master/settings`、`/master/jobs`、`/offers/:id`、`/orders/:id/reschedule`、`/admin/dispatch`；時段頁接上「已排滿」）。待做：部署後先跑後台「ORS 自我測試」確認 `speed_factor`，再照 `functions/dispatch/README.md` 測試步驟驗收 | 約 42～48 |
 | W4｜10/16–10/22 | 前一晚排程（`time_windows` 硬性限制）＋推播、當日路線頁（導航、照片、補充說明）、開始施工／完工打卡、完工流程（取消預授權）、案主取消流程、後台取消標記與排不進時段列表、端到端順跑 3～5 次、**程式壓力測試排程** | 約 42 |
 
 **交付：** 可給水電班同學測試的 MVP（假金流、模擬下單）

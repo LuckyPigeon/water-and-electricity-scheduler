@@ -1,6 +1,6 @@
 # W1｜Supabase 建置步驟
 
-> 最後更新：2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
@@ -32,6 +32,8 @@
 4. 再開一個 New query，把 `005_mock_payment.sql` **整份一次貼上** → **Run**（假金流，W2 確認送出頁會用到；可重複執行）
    - `004_orders_place_id.sql` 已併入 002：**全新專案跳過**；只有 10/08 前就跑過 002 的資料庫才需要補跑 004
    - `006_booking_cutoff_19.sql` 已併入 003：**全新專案跳過**；只有 10/11 前就跑過 003 的資料庫才需要補跑 006
+5. 再開一個 New query，把 `007_dispatch.sql` **整份一次貼上** → **Run**（W3 派單；可重複執行）
+6. 部署 Edge Function `dispatch` 後，把 `008_dispatch_cron.sql` 的 `<CRON_SECRET>` 換掉再執行（見 `functions/dispatch/README.md`）
 
 > ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
 
@@ -120,6 +122,29 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | Edge Function `geocode` | 照 `functions/geocode/README.md` 部署 | 地址 ↔ 座標（Google Geocoding）。需要 Secret `GOOGLE_MAPS_API_KEY`；**Verify JWT 保持開啟**（與 line-login 相反）；Google Cloud 要只開 Geocoding API、key 限制只能用 Geocoding、每日上限 300 次 |
 
 **W2 端到端確認：** 在 LINE 從頭下一筆單 → 完成頁顯示「預約已送出」→ Table Editor 的 `orders` 多一筆（`payment_status = authorized`、`media_paths` 有路徑、`place_id` 有值），`payment_events` 多一筆 `authorize`、金額 300。
+
+---
+
+## W3 新增：派單需要的後端
+
+| 項目 | 做法 | 說明 |
+|---|---|---|
+| `007_dispatch.sql` | SQL Editor 整份執行（可重複執行） | 新表 `master_weekly_slots`（師傅每週可接時段）、`dispatch_settings`（估算係數，改這張表即可校正）、`dispatch_trials`（每次接單試排一筆）；`orders` 加 `needs_reschedule_at`、`reschedule_count`、`accepted_at`；`dispatch_offers` 加 `deadline_at`、`close_note`；`offer_response` 加 `timeout`／`unschedulable`／`withdrawn`，`payment_status` 加 `voided`。派單條件 1～5、容量估算、逾時、21:00 截止、改時段／撤單全部是資料庫函式 |
+| Edge Function `dispatch` | 照 `functions/dispatch/README.md` 部署 | 需要 Secrets `LINE_CHANNEL_ACCESS_TOKEN`、`ORS_API_KEY`、`LIFF_URL`、`CRON_SECRET`；**Verify JWT 關閉** |
+| `008_dispatch_cron.sql` | 部署 dispatch 後執行 | 開啟 pg_cron、pg_net，每 5 分鐘呼叫 dispatch 的 tick；密鑰放 Vault |
+
+**W3 檢查：**
+```sql
+select proname from pg_proc where pronamespace = 'public'::regnamespace
+  and proname in ('dispatch_next','slot_availability','offer_accept','offer_release','dispatch_expire',
+                  'dispatch_cutoff_sweep','auto_cancel_unanswered','customer_reschedule','customer_withdraw') order by 1;  -- 9 筆
+select * from public.dispatch_settings;   -- 1 筆：繞路 1.4、車速 30、每站 10 分、容量 80%、時限 30 分、08:00～21:00
+select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 008 後）
+```
+
+**本機測試：** `src/supabase/tests/007_dispatch_test.sql`（本機 Postgres 模擬 Supabase 角色，跑過派單、拒絕改派、逾時、改時段、容量估算、私人行程、21:00 截止、自動撤單、撤單、無法前往、權限）。
+
+**師傅帳號：** 角色還是手動改（第 5 節）；管理者也可以填師傅設定，方便一個帳號同時測案主與師傅。
 
 ---
 
