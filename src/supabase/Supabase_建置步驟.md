@@ -1,6 +1,8 @@
-# W1｜Supabase 建置步驟
+# Supabase 建置步驟
 
-> 最後更新：2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 涵蓋 W1 起所有資料庫與 Edge Function 的建置；每週新增的部分在各「Wx 新增」段落。
+>
+> 最後更新：2026/10/13（檔名由 `W1_Supabase_建置步驟.md` 改為 `Supabase_建置步驟.md`）。2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）

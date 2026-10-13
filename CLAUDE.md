@@ -23,6 +23,6 @@
 ## 程式
 
 - 前端：`src/liff-app`（Vite＋React＋TypeScript）。改完先 `npm run build`、`npm run lint`。
-- 資料庫：`src/supabase/0xx_*.sql` 依編號累加；已上線的資料庫要補跑的變更另開新編號檔，並在 `W1_Supabase_建置步驟.md` 註明。使用者在 Supabase SQL Editor 手動執行。
+- 資料庫：`src/supabase/0xx_*.sql` 依編號累加；已上線的資料庫要補跑的變更另開新編號檔，並在 `Supabase_建置步驟.md` 註明。使用者在 Supabase SQL Editor 手動執行。
 - Edge Functions：`src/supabase/functions/*`，使用者在 Supabase Dashboard 貼上部署。
 - 時間一律以台北時間計算（`Asia/Taipei`），不要依賴裝置時區。

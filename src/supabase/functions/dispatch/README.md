@@ -16,7 +16,7 @@
 
 ## 部署
 
-1. 先在 SQL Editor 跑 `007_dispatch.sql`（見 `W1_Supabase_建置步驟.md`）
+1. 先在 SQL Editor 跑 `007_dispatch.sql`（見 `Supabase_建置步驟.md`）
 2. **Edge Functions → Secrets** 新增：
 
    | 名稱 | 值 |

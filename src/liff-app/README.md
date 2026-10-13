@@ -81,7 +81,7 @@ src/
 
 | 項目 | 檔案 | 說明 |
 |---|---|---|
-| 資料表與權限 | `src/supabase/002`～`008` | 見 `src/supabase/W1_Supabase_建置步驟.md` |
+| 資料表與權限 | `src/supabase/002`～`008` | 見 `src/supabase/Supabase_建置步驟.md` |
 | Edge Function `line-login` | `src/supabase/functions/line-login` | LIFF 登入，Verify JWT 關閉 |
 | Edge Function `geocode` | `src/supabase/functions/geocode` | 地址轉座標，Verify JWT 開啟；需 Google key |
 | Edge Function `dispatch` | `src/supabase/functions/dispatch` | 派單、接單試排（ORS）、LINE 推播、每 5 分鐘 tick；Verify JWT 關閉 |

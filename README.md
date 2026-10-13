@@ -87,4 +87,4 @@
 - [MVP 實作計劃](MVP實作計劃.md)
 - [MVP User Stories](MVP_User_Stories.md)
 - [理想階段計劃](理想階段計劃.md)
-- [Supabase 建置步驟](src/supabase/W1_Supabase_建置步驟.md)
+- [Supabase 建置步驟](src/supabase/Supabase_建置步驟.md)
