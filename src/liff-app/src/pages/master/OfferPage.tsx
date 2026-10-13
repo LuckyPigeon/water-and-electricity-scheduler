@@ -66,17 +66,21 @@ export default function OfferPage() {
         supabase.rpc('my_offer_state', { p_order_id: id }),
         supabase.from('dispatch_offers').select('deadline_at').eq('order_id', id!).eq('master_id', me.id).maybeSingle(),
       ]);
-      if (o.error && o.error.code !== '22P02') throw new Error(o.error.message);
-      if (s.error && s.error.code !== '22P02') throw new Error(s.error.message);
+      if ( o.error && o.error.code !== '22P02' ) {
+        throw new Error(o.error.message);
+      }
+      if ( s.error && s.error.code !== '22P02' ) {
+        throw new Error(s.error.message);
+      }
       const row = (o.data as unknown as Order) ?? null;
       setOrder(row);
       setState(s.data as string);
       setDeadline(d.data?.deadline_at ?? null);
-      if (row) {
+      if ( row ) {
         setDuration((cur) => cur ?? row.estimated_duration ?? row.default_duration ?? 60);
         setMedia(await signedUrls(row.media_paths));
       }
-    } catch (e) {
+    } catch ( e ) {
       setLoadError(e instanceof Error ? e.message : String(e));
     }
   }, [id, me.id]);
@@ -86,16 +90,21 @@ export default function OfferPage() {
     return () => clearTimeout(t);
   }, [load]);
 
-  if (loadError)
+  if ( loadError ) {
     return (
       <div className="page">
         <h2>載入失敗</h2>
         <p className="muted">{loadError}</p>
-        <button className="btn" onClick={() => { setLoadError(undefined); load(); }}>重新載入</button>
+        <button className="btn" onClick={() => {
+          setLoadError(undefined); load();
+        }}>重新載入</button>
       </div>
     );
-  if (order === undefined) return <div className="center muted">載入中…</div>;
-  if (order === null)
+  }
+  if ( order === undefined ) {
+    return <div className="center muted">載入中…</div>;
+  }
+  if ( order === null ) {
     return (
       <div className="page">
         <h2>找不到這張單</h2>
@@ -103,6 +112,7 @@ export default function OfferPage() {
         <Link to="/master">回師傅專區</Link>
       </div>
     );
+  }
 
   const catName = categories.data?.find((c) => c.code === order.category)?.name ?? order.category;
   const mine = order.assigned_master_id === me.id && ACCEPTED_STATUSES.includes(order.status);
@@ -110,14 +120,18 @@ export default function OfferPage() {
   const def = order.default_duration ?? 60;
 
   async function accept() {
-    if (!duration) return;
+    if ( !duration ) {
+      return;
+    }
     setBusy(true);
     setActionError(undefined);
     try {
       const r = await acceptOffer(order!.id, duration, note);
       setResult(r);
-      if (r.outcome !== 'need_shorten' && r.outcome !== 'ors_error') await load();
-    } catch (e) {
+      if ( r.outcome !== 'need_shorten' && r.outcome !== 'ors_error' ) {
+        await load();
+      }
+    } catch ( e ) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -131,7 +145,7 @@ export default function OfferPage() {
       setResult(await declineOffer(order!.id));
       setConfirmDecline(false);
       await load();
-    } catch (e) {
+    } catch ( e ) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -143,10 +157,12 @@ export default function OfferPage() {
     setActionError(undefined);
     try {
       const r = await reportUnable(order!.id, unableReason);
-      if (r.outcome !== 'recorded') throw new Error('這張單目前不能回報無法前往');
+      if ( r.outcome !== 'recorded' ) {
+        throw new Error('這張單目前不能回報無法前往');
+      }
       setUnableOpen(false);
       await load();
-    } catch (e) {
+    } catch ( e ) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -196,7 +212,9 @@ export default function OfferPage() {
             {order.media_paths.map((p) => {
               const url = media[p];
               const isVideo = /\.(mp4|mov|m4v)$/i.test(p);
-              if (!url) return <div key={p} className="tile"><div className="thumb placeholder">…</div></div>;
+              if ( !url ) {
+                return <div key={p} className="tile"><div className="thumb placeholder">…</div></div>;
+              }
               return (
                 <div key={p} className="tile">
                   {isVideo ? (

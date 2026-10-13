@@ -47,7 +47,7 @@ export default function StepInfo() {
     try {
       const pos = await getCurrentPosition();
       const r = await reverseGeocode(pos.lat, pos.lng);
-      if (r.city !== CITY || !activeDistricts.includes(r.district)) {
+      if ( r.city !== CITY || !activeDistricts.includes(r.district) ) {
         throw new Error(`目前位置在${r.city}${r.district}，不在服務範圍內`);
       }
       const geo: DraftGeo = {
@@ -62,7 +62,7 @@ export default function StepInfo() {
       };
       update({ district: r.district, address: r.street, geo });
       setErrors((e) => ({ ...e, district: undefined, address: undefined }));
-    } catch (e) {
+    } catch ( e ) {
       setGeoError(e instanceof Error ? e.message : String(e));
     } finally {
       setLocating(false);
@@ -73,8 +73,12 @@ export default function StepInfo() {
   function changeBuilding(building: Building | undefined) {
     // 電梯大樓預設有電梯、透天預設沒有；案主仍可改
     let elevator = property.elevator;
-    if (elevator === undefined && building === '電梯大樓') elevator = true;
-    if (elevator === undefined && building === '透天') elevator = false;
+    if ( elevator === undefined && building === '電梯大樓' ) {
+      elevator = true;
+    }
+    if ( elevator === undefined && building === '透天' ) {
+      elevator = false;
+    }
     update({ property: { ...property, building, elevator } });
     setErrors((e) => ({ ...e, building: undefined, elevator: undefined }));
   }
@@ -82,26 +86,38 @@ export default function StepInfo() {
   // ---------- 下一步 ----------
   async function next() {
     const errs: Errors = {};
-    if (!draft.category) errs.category = '請選擇修繕項目';
-    if (!draft.district) errs.district = '請選擇行政區';
-    if (!draft.address.trim()) errs.address = '請輸入地址';
-    if (!property.building) errs.building = '請選擇建物類型';
-    if (property.elevator === undefined) errs.elevator = '請選擇有無電梯';
-    if (property.floor === undefined || !Number.isInteger(property.floor) || property.floor === 0 || property.floor < -5 || property.floor > 99)
+    if ( !draft.category ) {
+      errs.category = '請選擇修繕項目';
+    }
+    if ( !draft.district ) {
+      errs.district = '請選擇行政區';
+    }
+    if ( !draft.address.trim() ) {
+      errs.address = '請輸入地址';
+    }
+    if ( !property.building ) {
+      errs.building = '請選擇建物類型';
+    }
+    if ( property.elevator === undefined ) {
+      errs.elevator = '請選擇有無電梯';
+    }
+    const floor = property.floor;
+    if ( floor === undefined || !Number.isInteger(floor) || floor === 0 || floor < -5 || floor > 99 ) {
       errs.floor = '請輸入施工位置樓層（地下室填 -1）';
+    }
     setErrors(errs);
-    if (Object.keys(errs).length > 0) {
+    if ( Object.keys(errs).length > 0 ) {
       document.querySelector('.field-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
-    if (!draft.geo) {
+    if ( !draft.geo ) {
       setSubmitting(true);
       setGeoError(undefined);
       try {
         const address = draft.address.trim();
         const r = await geocodeAddress(`${CITY}${draft.district}${address}`);
-        if (r.city !== CITY || r.district !== draft.district) {
+        if ( r.city !== CITY || r.district !== draft.district ) {
           throw new Error(`這個地址在${r.city}${r.district}，請確認行政區與地址是否正確`);
         }
         update({
@@ -117,8 +133,10 @@ export default function StepInfo() {
           },
         });
         // 只對到路段：停在這頁讓案主看提示，再按一次才前進
-        if (!r.precise) return;
-      } catch (e) {
+        if ( !r.precise ) {
+          return;
+        }
+      } catch ( e ) {
         setGeoError(e instanceof Error ? e.message : String(e));
         return;
       } finally {
@@ -129,8 +147,12 @@ export default function StepInfo() {
   }
 
   const loadError = categories.error ?? areas.error;
-  if (loadError) return <div className="page"><p className="err">{loadError}</p></div>;
-  if (!categories.data || !areas.data) return <div className="center muted">載入中…</div>;
+  if ( loadError ) {
+    return <div className="page"><p className="err">{loadError}</p></div>;
+  }
+  if ( !categories.data || !areas.data ) {
+    return <div className="center muted">載入中…</div>;
+  }
 
   return (
     <div className="page with-footer">

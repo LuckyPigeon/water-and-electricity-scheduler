@@ -20,11 +20,19 @@ export default function StepConfirm() {
   const [doneId, setDoneId] = useState<string>();
 
   // 送出成功：草稿已清空，直接去完成頁（要放在下面的檢查之前，否則會被導回步驟 1）
-  if (doneId) return <Navigate to={`/orders/${doneId}`} replace />;
+  if ( doneId ) {
+    return <Navigate to={`/orders/${doneId}`} replace />;
+  }
 
-  if (!draft.geo || !draft.district) return <Navigate to="/order/new" replace />;
-  if (draft.media.length === 0) return <Navigate to="/order/new/media" replace />;
-  if (!draft.slot) return <Navigate to="/order/new/slot" replace />;
+  if ( !draft.geo || !draft.district ) {
+    return <Navigate to="/order/new" replace />;
+  }
+  if ( draft.media.length === 0 ) {
+    return <Navigate to="/order/new/media" replace />;
+  }
+  if ( !draft.slot ) {
+    return <Navigate to="/order/new/slot" replace />;
+  }
 
   const { geo, slot, property } = draft;
   const categoryName = categories.data?.find((c) => c.code === draft.category)?.name ?? draft.category;
@@ -40,13 +48,15 @@ export default function StepConfirm() {
     .join('・');
 
   async function submit() {
-    if (!agreed) return;
+    if ( !agreed ) {
+      return;
+    }
     setSubmitting(true);
     setError(undefined);
     try {
       // 1. 建立訂單（重試時沿用已建立的訂單，不重複建單）
       let orderId = draft.orderId;
-      if (!orderId) {
+      if ( !orderId ) {
         const { data, error: insErr } = await supabase
           .from('orders')
           .insert({
@@ -64,7 +74,7 @@ export default function StepConfirm() {
           })
           .select('id')
           .single();
-        if (insErr) {
+        if ( insErr ) {
           // check_booking 觸發器的錯誤訊息是中文，可直接顯示（例：19:00 後不開放隔天時段）
           throw new Error(insErr.code === '23514' ? insErr.message : '建立訂單失敗：' + insErr.message);
         }
@@ -81,7 +91,7 @@ export default function StepConfirm() {
       // 4. 完成：清掉草稿，到完成頁
       setDoneId(orderId);
       reset();
-    } catch (e) {
+    } catch ( e ) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSubmitting(false);

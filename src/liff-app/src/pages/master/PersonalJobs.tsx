@@ -35,15 +35,18 @@ export default function PersonalJobs() {
       .gte('job_end', new Date().toISOString())
       .order('job_start')
       .then(({ data, error: e }) => {
-        if (e) setError(e.message);
-        else setJobs(data as Job[]);
+        if ( e ) {
+          setError(e.message);
+        } else {
+          setJobs(data as Job[]);
+        }
       });
   }, [me.id]);
   useEffect(load, [load]);
 
   async function add() {
     setError(undefined);
-    if (end <= start) {
+    if ( end <= start ) {
       setError('結束時間要晚於開始時間');
       return;
     }
@@ -51,7 +54,7 @@ export default function PersonalJobs() {
     try {
       let lat: number | null = null;
       let lng: number | null = null;
-      if (address.trim()) {
+      if ( address.trim() ) {
         const r = await geocodeAddress(address.trim());
         lat = r.lat;
         lng = r.lng;
@@ -64,11 +67,13 @@ export default function PersonalJobs() {
         lng,
         note: [note.trim(), address.trim() && `地點：${address.trim()}`].filter(Boolean).join('｜') || null,
       });
-      if (e) throw new Error('新增失敗：' + e.message);
+      if ( e ) {
+        throw new Error('新增失敗：' + e.message);
+      }
       setNote('');
       setAddress('');
       load();
-    } catch (e) {
+    } catch ( e ) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
@@ -77,8 +82,11 @@ export default function PersonalJobs() {
 
   async function remove(id: number) {
     const { error: e } = await supabase.from('master_personal_jobs').delete().eq('id', id);
-    if (e) setError('刪除失敗：' + e.message);
-    else load();
+    if ( e ) {
+      setError('刪除失敗：' + e.message);
+    } else {
+      load();
+    }
   }
 
   return (

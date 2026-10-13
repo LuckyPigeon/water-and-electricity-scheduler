@@ -65,7 +65,9 @@ const DraftContext = createContext<Ctx | null>(null);
 function load(key: string): OrderDraft {
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return { ...empty, ...JSON.parse(raw) };
+    if ( raw ) {
+      return { ...empty, ...JSON.parse(raw) };
+    }
   } catch {
     /* 無痕模式或資料壞掉：用空白草稿 */
   }
@@ -95,6 +97,8 @@ export function OrderDraftProvider({ children }: { children: ReactNode }) {
 
 export function useDraft(): Ctx {
   const ctx = useContext(DraftContext);
-  if (!ctx) throw new Error('useDraft 必須在 OrderDraftProvider 裡使用');
+  if ( !ctx ) {
+    throw new Error('useDraft 必須在 OrderDraftProvider 裡使用');
+  }
   return ctx;
 }

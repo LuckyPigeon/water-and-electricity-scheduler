@@ -48,7 +48,9 @@ export default function StepMedia() {
   const requested = useRef(new Set<string>());
   useEffect(() => {
     const missing = media.map((m) => m.path).filter((p) => !previews[p] && !requested.current.has(p));
-    if (missing.length === 0) return;
+    if ( missing.length === 0 ) {
+      return;
+    }
     missing.forEach((p) => requested.current.add(p));
     signedUrls(missing)
       .then((urls) => setPreviews((prev) => ({ ...urls, ...prev })))
@@ -67,7 +69,9 @@ export default function StepMedia() {
   async function start(item: Pending) {
     try {
       const { blob, type, ext } = await prepare(item.file, item.kind);
-      if (blob.size > MAX_BYTES) throw new Error(`超過 50MB（${formatSize(blob.size)}），請剪短後再上傳`);
+      if ( blob.size > MAX_BYTES ) {
+        throw new Error(`超過 50MB（${formatSize(blob.size)}），請剪短後再上傳`);
+      }
       const path = buildPath(me.id, ext);
       const task = upload(path, blob, type, (r) => patchPending(item.id, { progress: r }));
       patchPending(item.id, { abort: task.abort, error: undefined, progress: 0 });
@@ -77,7 +81,7 @@ export default function StepMedia() {
       update((d) => ({ media: [...d.media, done] }));
       setPreviews((prev) => ({ ...prev, [path]: item.preview }));
       setPending((list) => list.filter((p) => p.id !== item.id));
-    } catch (e) {
+    } catch ( e ) {
       patchPending(item.id, { error: e instanceof Error ? e.message : String(e), abort: undefined });
     }
   }
@@ -90,27 +94,30 @@ export default function StepMedia() {
     let videos = count('video');
     const added: Pending[] = [];
 
-    for (const file of files) {
+    for ( const file of files ) {
       const kind = kindOf(file);
-      if (!kind) {
+      if ( !kind ) {
         msgs.push(`「${file.name}」不是照片或影片`);
         continue;
       }
       // 影片在前端先擋；照片會先壓縮，壓完通常遠小於 50MB
-      if (kind === 'video' && file.size > MAX_BYTES) {
+      if ( kind === 'video' && file.size > MAX_BYTES ) {
         msgs.push(`影片「${file.name}」${formatSize(file.size)}，超過 50MB 上限。請剪短（建議 30 秒內）或改拍照片`);
         continue;
       }
-      if (kind === 'image' && images >= MAX_IMAGES) {
+      if ( kind === 'image' && images >= MAX_IMAGES ) {
         msgs.push(`照片最多 ${MAX_IMAGES} 張，多的已略過`);
         continue;
       }
-      if (kind === 'video' && videos >= MAX_VIDEOS) {
+      if ( kind === 'video' && videos >= MAX_VIDEOS ) {
         msgs.push(`影片最多 ${MAX_VIDEOS} 支，多的已略過`);
         continue;
       }
-      if (kind === 'image') images++;
-      else videos++;
+      if ( kind === 'image' ) {
+        images++;
+      } else {
+        videos++;
+      }
 
       const preview = URL.createObjectURL(file);
       localUrls.current.push(preview);
@@ -118,7 +125,9 @@ export default function StepMedia() {
     }
 
     setNotices([...new Set(msgs)]);
-    if (added.length === 0) return;
+    if ( added.length === 0 ) {
+      return;
+    }
     setPending((list) => [...list, ...added]);
     added.forEach(start);
   }
@@ -136,7 +145,9 @@ export default function StepMedia() {
   }
 
   // 步驟 1 沒完成就回去（例如直接開這頁的網址）
-  if (!draft.geo || !draft.district) return <Navigate to="/order/new" replace />;
+  if ( !draft.geo || !draft.district ) {
+    return <Navigate to="/order/new" replace />;
+  }
 
   return (
     <div className="page with-footer">
@@ -219,8 +230,12 @@ export default function StepMedia() {
 }
 
 function Thumb({ kind, src }: { kind: MediaKind; src?: string }) {
-  if (!src) return <div className="thumb placeholder">{kind === 'video' ? '🎥' : '📷'}</div>;
-  if (kind === 'image') return <img className="thumb" src={src} alt="" />;
+  if ( !src ) {
+    return <div className="thumb placeholder">{kind === 'video' ? '🎥' : '📷'}</div>;
+  }
+  if ( kind === 'image' ) {
+    return <img className="thumb" src={src} alt="" />;
+  }
   return (
     <>
       {/* #t=0.1 讓 iOS 顯示第一格畫面當縮圖 */}

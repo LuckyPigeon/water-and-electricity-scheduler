@@ -46,7 +46,9 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
   useEffect(() => setAvail({}), [key]);
 
   useEffect(() => {
-    if (!date || avail[date]) return;
+    if ( !date || avail[date] ) {
+      return;
+    }
     slotAvailability({ district, category, lat, lng, date })
       .then((r) => setAvail((a) => ({ ...a, [date]: r })))
       .catch(() => setAvail((a) => ({ ...a, [date]: {} })));
@@ -59,30 +61,42 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
 
   // 這天都滿了：往後找最近一個有空的時段推薦
   useEffect(() => {
-    if (!allFull || !date || !slots.data) {
+    if ( !allFull || !date || !slots.data ) {
       setSuggestion(undefined);
       return;
     }
     let cancelled = false;
     (async () => {
-      for (const d of dates.filter((x) => x.date > date)) {
-        const r = avail[d.date] ?? (await slotAvailability({ district, category, lat, lng, date: d.date }).catch(() => ({})));
-        if (cancelled) return;
+      for ( const d of dates.filter((x) => x.date > date) ) {
+        const r = avail[d.date]
+          ?? (await slotAvailability({ district, category, lat, lng, date: d.date }).catch(() => ({})));
+        if ( cancelled ) {
+          return;
+        }
         setAvail((a) => (a[d.date] ? a : { ...a, [d.date]: r }));
-        const s = slots.data!.find((x) => r[x.code] !== false && !(exclude?.date === d.date && exclude.code === x.code));
-        if (s) return setSuggestion({ d, s });
+        const isExcluded = (code: string) => exclude?.date === d.date && exclude.code === code;
+        const s = slots.data!.find((x) => r[x.code] !== false && !isExcluded(x.code));
+        if ( s ) {
+          return setSuggestion({ d, s });
+        }
       }
-      if (!cancelled) setSuggestion(null);
+      if ( !cancelled ) {
+        setSuggestion(null);
+      }
     })();
     return () => {
       cancelled = true;
     };
     // avail 不放進依賴：只在「這天都滿」時找一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [allFull, date, slots.data, dates]);
 
-  if (slots.error) return <p className="err">{slots.error}</p>;
-  if (!slots.data) return <p className="muted">載入中…</p>;
+  if ( slots.error ) {
+    return <p className="err">{slots.error}</p>;
+  }
+  if ( !slots.data ) {
+    return <p className="muted">載入中…</p>;
+  }
 
   const otherFree = date ? slots.data.filter((s) => !isFull(date, s.code)) : [];
 

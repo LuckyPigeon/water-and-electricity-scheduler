@@ -19,21 +19,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     login()
       .then((r) => {
-        if (cancelled || r.kind === 'redirecting') return;
+        if ( cancelled || r.kind === 'redirecting' ) {
+          return;
+        }
         setState({ status: 'ready', profile: r.profile, me: r.me, isNewUser: r.isNewUser });
       })
       .catch((e: unknown) => {
-        if (!cancelled) setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
+        if ( !cancelled ) {
+          setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
+        }
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (state.status === 'loading') {
+  if ( state.status === 'loading' ) {
     return <div className="center muted">登入中…</div>;
   }
-  if (state.status === 'error') {
+  if ( state.status === 'error' ) {
     return (
       <div className="page">
         <h2>登入失敗</h2>
@@ -47,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): ReadyAuth {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth 必須在 AuthProvider 裡使用');
+  if ( !ctx ) {
+    throw new Error('useAuth 必須在 AuthProvider 裡使用');
+  }
   return ctx;
 }

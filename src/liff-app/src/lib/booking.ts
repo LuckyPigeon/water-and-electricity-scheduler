@@ -42,7 +42,7 @@ export function bookableDates(now = taipeiNow()): { dates: BookableDate[]; tomor
   const tomorrowClosed = now.hour >= BOOKING_CUTOFF_HOUR;
   const first = tomorrowClosed ? 2 : 1;
   const dates: BookableDate[] = [];
-  for (let i = first; i <= MAX_DAYS; i++) {
+  for ( let i = first; i <= MAX_DAYS; i++ ) {
     const date = addDays(now.date, i);
     const [y, m, d] = date.split('-').map(Number);
     dates.push({

@@ -34,7 +34,9 @@ const loadCategories = cached(async () => {
     .select('code, name, default_duration_min')
     .eq('is_active', true)
     .order('sort_order');
-  if (error) throw new Error('讀取分類失敗：' + error.message);
+  if ( error ) {
+    throw new Error('讀取分類失敗：' + error.message);
+  }
   return data as Category[];
 });
 
@@ -44,7 +46,9 @@ const loadServiceAreas = cached(async () => {
     .select('district')
     .eq('is_active', true)
     .order('sort_order');
-  if (error) throw new Error('讀取服務區域失敗：' + error.message);
+  if ( error ) {
+    throw new Error('讀取服務區域失敗：' + error.message);
+  }
   return data as ServiceArea[];
 });
 
@@ -54,7 +58,9 @@ const loadTimeSlots = cached(async () => {
     .select('code, name, start_time, end_time')
     .eq('is_active', true)
     .order('sort_order');
-  if (error) throw new Error('讀取預約時段失敗：' + error.message);
+  if ( error ) {
+    throw new Error('讀取預約時段失敗：' + error.message);
+  }
   return data as TimeSlot[];
 });
 

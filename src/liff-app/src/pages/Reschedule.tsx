@@ -41,23 +41,30 @@ export default function Reschedule() {
         .eq('id', id!).maybeSingle(),
       supabase.rpc('preauth_last_date', { p_order_id: id }),
     ]).then(([o, d]) => {
-      if (o.error && o.error.code !== '22P02') return setError('載入失敗，請稍後再試');
+      if ( o.error && o.error.code !== '22P02' ) {
+        return setError('載入失敗，請稍後再試');
+      }
       setOrder((o.data as Order) ?? null);
       setLastDate((d.data as string) ?? undefined);
     });
   }, [id]);
 
-  if (error && order === undefined) return <div className="page"><p className="err">{error}</p></div>;
-  if (order === undefined) return <div className="center muted">載入中…</div>;
-  if (order === null)
+  if ( error && order === undefined ) {
+    return <div className="page"><p className="err">{error}</p></div>;
+  }
+  if ( order === undefined ) {
+    return <div className="center muted">載入中…</div>;
+  }
+  if ( order === null ) {
     return (
       <div className="page">
         <h2>找不到這筆訂單</h2>
         <Link to="/">回首頁</Link>
       </div>
     );
+  }
 
-  if (done)
+  if ( done ) {
     return (
       <div className="page">
         <div className="done-icon">✓</div>
@@ -70,8 +77,9 @@ export default function Reschedule() {
         <Link className="btn primary block" to={`/orders/${order.id}`}>查看訂單</Link>
       </div>
     );
+  }
 
-  if (order.status !== 'pending_dispatch' || !order.needs_reschedule_at)
+  if ( order.status !== 'pending_dispatch' || !order.needs_reschedule_at ) {
     return (
       <div className="page">
         <h2>這筆訂單目前不需要改時段</h2>
@@ -81,18 +89,23 @@ export default function Reschedule() {
         <Link className="btn block" to={`/orders/${order.id}`}>查看訂單</Link>
       </div>
     );
+  }
 
   const orig = taipeiParts(order.slot_start);
 
   async function reschedule() {
-    if (!slot) return;
+    if ( !slot ) {
+      return;
+    }
     setBusy(true);
     setError(undefined);
     const { error: e } = await supabase.rpc('customer_reschedule', {
       p_order_id: order!.id, p_slot_start: slot.start, p_slot_end: slot.end,
     });
     setBusy(false);
-    if (e) return setError(e.code === '23514' ? e.message : '改時段失敗：' + e.message);
+    if ( e ) {
+      return setError(e.code === '23514' ? e.message : '改時段失敗：' + e.message);
+    }
     void kickDispatch(order!.id);
     setDone('rescheduled');
   }
@@ -102,7 +115,9 @@ export default function Reschedule() {
     setError(undefined);
     const { error: e } = await supabase.rpc('customer_withdraw', { p_order_id: order!.id });
     setBusy(false);
-    if (e) return setError(e.code === '23514' ? e.message : '取消失敗：' + e.message);
+    if ( e ) {
+      return setError(e.code === '23514' ? e.message : '取消失敗：' + e.message);
+    }
     setDone('withdrawn');
   }
 

@@ -46,7 +46,9 @@ export interface PropertyInfo {
 }
 
 export function propertyText(p: PropertyInfo | null | undefined): string {
-  if (!p) return '';
+  if ( !p ) {
+    return '';
+  }
   return [
     p.building,
     p.elevator === undefined ? undefined : p.elevator ? '有電梯' : '無電梯',

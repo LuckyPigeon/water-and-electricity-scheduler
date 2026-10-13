@@ -37,13 +37,15 @@ export default function MasterSettings() {
   const allowed = me.role === 'master' || me.role === 'admin';
 
   useEffect(() => {
-    if (!allowed) return;
+    if ( !allowed ) {
+      return;
+    }
     Promise.all([
       supabase.from('master_profiles').select('*').eq('user_id', me.id).maybeSingle(),
       supabase.from('master_weekly_slots').select('weekday, slot_code').eq('master_id', me.id),
       supabase.from('users').select('phone').eq('id', me.id).single(),
     ]).then(([p, w, u]) => {
-      if (p.error || w.error || u.error) {
+      if ( p.error || w.error || u.error ) {
         setLoadError((p.error ?? w.error ?? u.error)!.message);
         return;
       }
@@ -61,7 +63,7 @@ export default function MasterSettings() {
     });
   }, [allowed, me.id]);
 
-  if (!allowed)
+  if ( !allowed ) {
     return (
       <div className="page">
         <h2>師傅設定</h2>
@@ -69,8 +71,13 @@ export default function MasterSettings() {
         <Link to="/">回首頁</Link>
       </div>
     );
-  if (loadError) return <div className="page"><p className="err">{loadError}</p></div>;
-  if (!form || !areas.data || !categories.data || !slots.data) return <div className="center muted">載入中…</div>;
+  }
+  if ( loadError ) {
+    return <div className="page"><p className="err">{loadError}</p></div>;
+  }
+  if ( !form || !areas.data || !categories.data || !slots.data ) {
+    return <div className="center muted">載入中…</div>;
+  }
 
   const slotList = slots.data;
   const set = (patch: Partial<Form>) => {
@@ -79,12 +86,14 @@ export default function MasterSettings() {
   };
 
   async function locateStart() {
-    if (!form!.startAddress.trim()) return;
+    if ( !form!.startAddress.trim() ) {
+      return;
+    }
     setLocating(true);
     try {
       const r = await geocodeAddress(form!.startAddress.trim());
       set({ start: { lat: r.lat, lng: r.lng, formatted: r.formatted_address } });
-    } catch (e) {
+    } catch ( e ) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
       setLocating(false);
@@ -113,27 +122,35 @@ export default function MasterSettings() {
         business_address: form!.businessAddress.trim() || null,
         is_accepting: form!.accepting,
       });
-      if (pErr) throw new Error('儲存設定失敗：' + pErr.message);
+      if ( pErr ) {
+        throw new Error('儲存設定失敗：' + pErr.message);
+      }
 
       const { error: uErr } = await supabase.from('users').update({ phone: form!.phone.trim() || null }).eq('id', me.id);
-      if (uErr) throw new Error('儲存手機失敗：' + uErr.message);
+      if ( uErr ) {
+        throw new Error('儲存手機失敗：' + uErr.message);
+      }
 
       // 每週時段：整批換掉
       const { error: dErr } = await supabase.from('master_weekly_slots').delete().eq('master_id', me.id);
-      if (dErr) throw new Error('儲存時段失敗：' + dErr.message);
+      if ( dErr ) {
+        throw new Error('儲存時段失敗：' + dErr.message);
+      }
       const rows = [...form!.weekly].map((k) => {
         const [weekday, slot_code] = k.split(':');
         return { master_id: me.id, weekday: Number(weekday), slot_code };
       });
-      if (rows.length) {
+      if ( rows.length ) {
         const { error: iErr } = await supabase.from('master_weekly_slots').insert(rows);
-        if (iErr) throw new Error('儲存時段失敗：' + iErr.message);
+        if ( iErr ) {
+          throw new Error('儲存時段失敗：' + iErr.message);
+        }
       }
       setMsg({
         ok: true,
         text: problems.length ? `已儲存。還差：${problems.join('、')}，補齊前不會收到派單。` : '已儲存，符合條件的訂單會派給你。',
       });
-    } catch (e) {
+    } catch ( e ) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
@@ -200,8 +217,11 @@ export default function MasterSettings() {
                         aria-label={`週${WD[wd]}${s.name}`}
                         onClick={() => {
                           const w = new Set(form.weekly);
-                          if (on) w.delete(k);
-                          else w.add(k);
+                          if ( on ) {
+                            w.delete(k);
+                          } else {
+                            w.add(k);
+                          }
                           set({ weekly: w });
                         }}>
                         {on ? '✓' : ''}

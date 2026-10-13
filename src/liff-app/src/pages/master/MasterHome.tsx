@@ -33,21 +33,28 @@ export default function MasterHome() {
         supabase.from('orders').select(cols).eq('assigned_master_id', me.id).in('status', ['accepted', 'scheduled'])
           .gte('slot_end', new Date().toISOString()).order('slot_start'),
       ]);
-      if (p.error || o.error || a.error) throw new Error((p.error ?? o.error ?? a.error)!.message);
+      if ( p.error || o.error || a.error ) {
+        throw new Error((p.error ?? o.error ?? a.error)!.message);
+      }
       setHasProfile(Boolean(p.data));
       setAccepted(a.data as Row[]);
       const ids = (o.data ?? []).map((x) => x.order_id);
-      if (!ids.length) return setOffers([]);
+      if ( !ids.length ) {
+        return setOffers([]);
+      }
       const { data, error: e } = await supabase.from('orders').select(cols).in('id', ids).eq('status', 'dispatched')
         .eq('assigned_master_id', me.id).order('slot_start');
-      if (e) throw new Error(e.message);
-      setOffers((data as Row[]).map((r) => ({ ...r, deadline_at: o.data!.find((x) => x.order_id === r.id)?.deadline_at ?? null })));
+      if ( e ) {
+        throw new Error(e.message);
+      }
+      const deadlineOf = (id: string) => o.data!.find((x) => x.order_id === id)?.deadline_at ?? null;
+      setOffers((data as Row[]).map((r) => ({ ...r, deadline_at: deadlineOf(r.id) })));
     })().catch((e: Error) => setError(e.message));
   }, [me.id]);
 
   const catName = (code: string) => categories.data?.find((c) => c.code === code)?.name ?? code;
 
-  if (me.role !== 'master' && me.role !== 'admin')
+  if ( me.role !== 'master' && me.role !== 'admin' ) {
     return (
       <div className="page">
         <h2>師傅專區</h2>
@@ -55,6 +62,7 @@ export default function MasterHome() {
         <Link to="/">回首頁</Link>
       </div>
     );
+  }
 
   return (
     <div className="page">

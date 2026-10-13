@@ -16,7 +16,9 @@ export type LoginResult =
 
 async function exchangeIdToken(): Promise<{ redirecting: boolean; isNewUser: boolean }> {
   const idToken = liff.getIDToken();
-  if (!idToken) throw new Error('沒有 ID token（LIFF scope 要開 openid）');
+  if ( !idToken ) {
+    throw new Error('沒有 ID token（LIFF scope 要開 openid）');
+  }
 
   const res = await fetch(`${SUPABASE_URL}/functions/v1/line-login`, {
     method: 'POST',
@@ -25,9 +27,9 @@ async function exchangeIdToken(): Promise<{ redirecting: boolean; isNewUser: boo
   });
   const body = await res.json().catch(() => ({}));
 
-  if (!res.ok) {
+  if ( !res.ok ) {
     // ID token 過期：登出 LIFF 再登入一次，拿新的 token
-    if (String(body.detail ?? '').toLowerCase().includes('expired')) {
+    if ( String(body.detail ?? '').toLowerCase().includes('expired') ) {
       liff.logout();
       liff.login({ redirectUri: window.location.href });
       return { redirecting: true, isNewUser: false };
@@ -36,7 +38,9 @@ async function exchangeIdToken(): Promise<{ redirecting: boolean; isNewUser: boo
   }
 
   const { error } = await supabase.auth.verifyOtp({ token_hash: body.token_hash, type: 'email' });
-  if (error) throw new Error('verifyOtp 失敗：' + error.message);
+  if ( error ) {
+    throw new Error('verifyOtp 失敗：' + error.message);
+  }
   return { redirecting: false, isNewUser: Boolean(body.is_new_user) };
 }
 
@@ -45,7 +49,9 @@ async function fetchMe(): Promise<AppUser | null> {
     .from('users')
     .select('id, line_user_id, role, name')
     .maybeSingle();
-  if (error) throw new Error('讀取 users 失敗：' + error.message);
+  if ( error ) {
+    throw new Error('讀取 users 失敗：' + error.message);
+  }
   return data as AppUser | null;
 }
 
@@ -61,7 +67,7 @@ export function login(): Promise<LoginResult> {
 
 async function doLogin(): Promise<LoginResult> {
   await liff.init({ liffId: LIFF_ID });
-  if (!liff.isLoggedIn()) {
+  if ( !liff.isLoggedIn() ) {
     liff.login({ redirectUri: window.location.href });
     return { kind: 'redirecting' };
   }
@@ -71,9 +77,9 @@ async function doLogin(): Promise<LoginResult> {
   // 1. 已有 session 就沿用，但要確認是同一個 LINE 帳號
   const { data: { session } } = await supabase.auth.getSession();
   let me: AppUser | null = null;
-  if (session) {
+  if ( session ) {
     me = await fetchMe().catch(() => null);
-    if (!me || me.line_user_id !== profile.userId) {
+    if ( !me || me.line_user_id !== profile.userId ) {
       await supabase.auth.signOut();
       me = null;
     }
@@ -81,12 +87,16 @@ async function doLogin(): Promise<LoginResult> {
 
   // 2. 沒有 session → 走 line-login
   let isNewUser = false;
-  if (!me) {
+  if ( !me ) {
     const r = await exchangeIdToken();
-    if (r.redirecting) return { kind: 'redirecting' };
+    if ( r.redirecting ) {
+      return { kind: 'redirecting' };
+    }
     isNewUser = r.isNewUser;
     me = await fetchMe();
-    if (!me) throw new Error('登入成功但讀不到 users 資料（檢查 RLS）');
+    if ( !me ) {
+      throw new Error('登入成功但讀不到 users 資料（檢查 RLS）');
+    }
   }
 
   return { kind: 'ok', profile, me, isNewUser };

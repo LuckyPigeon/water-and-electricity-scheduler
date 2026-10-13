@@ -1,7 +1,9 @@
 // 這三個值都可以公開（publishable key 本來就會出現在前端）。
 // 絕對不能放 Secret key / service_role key。
 function required(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`缺少環境變數 ${name}（請看 liff-app/README.md）`);
+  if ( !value ) {
+    throw new Error(`缺少環境變數 ${name}（請看 liff-app/README.md）`);
+  }
   return value;
 }
 

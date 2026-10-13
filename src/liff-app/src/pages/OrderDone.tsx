@@ -54,15 +54,19 @@ export default function OrderDone() {
       .eq('id', id!)
       .maybeSingle()
       .then(({ data, error }) => {
-        if (cancelled) return;
+        if ( cancelled ) {
+          return;
+        }
         // 22P02：網址裡的編號不是合法 uuid，當作查無此單
-        if (error && error.code !== '22P02') {
+        if ( error && error.code !== '22P02' ) {
           setLoadError(true);
           return;
         }
         setOrder((data as OrderRow) ?? null);
       }, () => {
-        if (!cancelled) setLoadError(true);
+        if ( !cancelled ) {
+          setLoadError(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -75,7 +79,7 @@ export default function OrderDone() {
     setReloadKey((k) => k + 1);
   };
 
-  if (loadError)
+  if ( loadError ) {
     return (
       <div className="page">
         <h2>載入失敗</h2>
@@ -83,14 +87,18 @@ export default function OrderDone() {
         <button className="btn" onClick={retry}>重新載入</button>
       </div>
     );
-  if (order === undefined) return <div className="center muted">載入中…</div>;
-  if (order === null)
+  }
+  if ( order === undefined ) {
+    return <div className="center muted">載入中…</div>;
+  }
+  if ( order === null ) {
     return (
       <div className="page">
         <h2>找不到這筆訂單</h2>
         <Link to="/">回首頁</Link>
       </div>
     );
+  }
 
   return (
     <div className="page">

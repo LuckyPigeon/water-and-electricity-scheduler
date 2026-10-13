@@ -4,8 +4,10 @@ import { supabase } from './supabase';
 
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke<T>('dispatch', { body });
-  if (!error && data) return data;
-  if (error instanceof FunctionsHttpError) {
+  if ( !error && data ) {
+    return data;
+  }
+  if ( error instanceof FunctionsHttpError ) {
     const detail = await error.context.json().catch(() => ({}));
     throw new Error(detail.detail || detail.error || '伺服器錯誤');
   }
@@ -63,9 +65,13 @@ export async function slotAvailability(args: {
     p_lng: args.lng,
     p_date: args.date,
   });
-  if (error) throw new Error('讀取時段狀態失敗：' + error.message);
+  if ( error ) {
+    throw new Error('讀取時段狀態失敗：' + error.message);
+  }
   const out: Record<string, boolean> = {};
-  for (const r of (data ?? []) as { slot_code: string; available: boolean }[]) out[r.slot_code] = r.available;
+  for ( const r of (data ?? []) as { slot_code: string; available: boolean }[] ) {
+    out[r.slot_code] = r.available;
+  }
   return out;
 }
 

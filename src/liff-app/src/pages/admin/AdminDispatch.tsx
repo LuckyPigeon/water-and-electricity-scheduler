@@ -76,7 +76,9 @@ export default function AdminDispatch() {
         .limit(200),
       supabase.from('users').select('id, name'),
     ]);
-    if (o.error || u.error) return setError((o.error ?? u.error)!.message);
+    if ( o.error || u.error ) {
+      return setError((o.error ?? u.error)!.message);
+    }
     setOrders(o.data as unknown as Order[]);
     setNames(Object.fromEntries((u.data ?? []).map((x) => [x.id, x.name ?? x.id.slice(0, 6)])));
   }, []);
@@ -86,19 +88,26 @@ export default function AdminDispatch() {
     return () => clearTimeout(t);
   }, [load]);
 
-  if (me.role !== 'admin')
+  if ( me.role !== 'admin' ) {
     return (
       <div className="page">
         <h2>只有管理者可以看</h2>
         <Link to="/">回首頁</Link>
       </div>
     );
+  }
 
   const catName = (c: string) => categories.data?.find((x) => x.code === c)?.name ?? c;
   const shown = (orders ?? []).filter((o) => {
-    if (filter === 'active') return (o.status === 'pending_dispatch' || o.status === 'dispatched') && !o.needs_reschedule_at;
-    if (filter === 'reschedule') return Boolean(o.needs_reschedule_at) || (o.reschedule_count > 0 && o.status !== 'cancelled');
-    if (filter === 'unable') return Boolean(o.master_cancelled_at);
+    if ( filter === 'active' ) {
+      return (o.status === 'pending_dispatch' || o.status === 'dispatched') && !o.needs_reschedule_at;
+    }
+    if ( filter === 'reschedule' ) {
+      return Boolean(o.needs_reschedule_at) || (o.reschedule_count > 0 && o.status !== 'cancelled');
+    }
+    if ( filter === 'unable' ) {
+      return Boolean(o.master_cancelled_at);
+    }
     return true;
   });
 

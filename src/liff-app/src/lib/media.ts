@@ -16,16 +16,26 @@ const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quic
 export type MediaKind = 'image' | 'video';
 
 export function kindOf(file: File): MediaKind | null {
-  if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('video/')) return 'video';
+  if ( file.type.startsWith('image/') ) {
+    return 'image';
+  }
+  if ( file.type.startsWith('video/') ) {
+    return 'video';
+  }
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  if (['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'].includes(ext)) return 'image';
-  if (ext in VIDEO_TYPES) return 'video';
+  if ( ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'].includes(ext) ) {
+    return 'image';
+  }
+  if ( ext in VIDEO_TYPES ) {
+    return 'video';
+  }
   return null;
 }
 
 export function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if ( bytes < 1024 * 1024 ) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
@@ -50,12 +60,16 @@ export async function compressImage(file: File, maxSide = 1920, quality = 0.8): 
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
+    if ( !ctx ) {
+      return null;
+    }
     ctx.drawImage(img, 0, 0, w, h); // 現代瀏覽器會自動套用 EXIF 方向
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', quality));
     canvas.width = canvas.height = 0; // iOS 釋放 canvas 記憶體
     // 原本就是小張 JPEG 時，壓完反而變大就用原檔
-    if (blob && file.type === 'image/jpeg' && blob.size >= file.size) return null;
+    if ( blob && file.type === 'image/jpeg' && blob.size >= file.size ) {
+      return null;
+    }
     return blob;
   } catch {
     return null;
@@ -66,15 +80,17 @@ export async function compressImage(file: File, maxSide = 1920, quality = 0.8): 
 
 // 準備要上傳的內容：回傳 blob、Content-Type、副檔名
 export async function prepare(file: File, kind: MediaKind): Promise<{ blob: Blob; type: string; ext: string }> {
-  if (kind === 'image') {
+  if ( kind === 'image' ) {
     const jpeg = await compressImage(file);
-    if (jpeg) return { blob: jpeg, type: 'image/jpeg', ext: 'jpg' };
+    if ( jpeg ) {
+      return { blob: jpeg, type: 'image/jpeg', ext: 'jpg' };
+    }
     const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase();
     return { blob: file, type: file.type || 'image/jpeg', ext };
   }
   const ext = (file.name.split('.').pop() ?? 'mp4').toLowerCase();
   const type = VIDEO_TYPES[ext] ?? file.type;
-  if (!Object.values(VIDEO_TYPES).includes(type)) {
+  if ( !Object.values(VIDEO_TYPES).includes(type) ) {
     throw new Error('影片格式不支援，請改用手機相機錄製的影片（MP4 / MOV）');
   }
   return { blob: file, type, ext: ext === 'm4v' ? 'mp4' : ext };
@@ -96,7 +112,9 @@ export function upload(
   const promise = (async () => {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
-    if (!token) throw new Error('登入已過期，請重新開啟頁面');
+    if ( !token ) {
+      throw new Error('登入已過期，請重新開啟頁面');
+    }
 
     await new Promise<void>((resolve, reject) => {
       const encoded = path.split('/').map(encodeURIComponent).join('/');
@@ -106,14 +124,22 @@ export function upload(
       xhr.setRequestHeader('Content-Type', contentType);
       xhr.setRequestHeader('x-upsert', 'false');
       xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress(e.loaded / e.total);
+        if ( e.lengthComputable ) {
+          onProgress(e.loaded / e.total);
+        }
       };
       xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) return resolve();
+        if ( xhr.status >= 200 && xhr.status < 300 ) {
+          return resolve();
+        }
         let msg = `上傳失敗（${xhr.status}）`;
-        if (xhr.status === 413) msg = '檔案超過 50MB';
-        else if (xhr.status === 415 || /mime/i.test(xhr.responseText)) msg = '檔案格式不支援';
-        else if (xhr.status === 401 || xhr.status === 403) msg = '沒有上傳權限，請重新開啟頁面';
+        if ( xhr.status === 413 ) {
+          msg = '檔案超過 50MB';
+        } else if ( xhr.status === 415 || /mime/i.test(xhr.responseText) ) {
+          msg = '檔案格式不支援';
+        } else if ( xhr.status === 401 || xhr.status === 403 ) {
+          msg = '沒有上傳權限，請重新開啟頁面';
+        }
         reject(new Error(msg));
       };
       xhr.onerror = () => reject(new Error('網路中斷，請重試'));
@@ -125,14 +151,22 @@ export function upload(
 }
 
 export async function removeFromStorage(paths: string[]) {
-  if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+  if ( paths.length ) {
+    await supabase.storage.from(BUCKET).remove(paths);
+  }
 }
 
 // 重新整理後本機預覽會不見，改用短效簽名網址顯示縮圖
 export async function signedUrls(paths: string[]): Promise<Record<string, string>> {
-  if (!paths.length) return {};
+  if ( !paths.length ) {
+    return {};
+  }
   const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
   const out: Record<string, string> = {};
-  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+  for ( const d of data ?? [] ) {
+    if ( d.path && d.signedUrl ) {
+      out[d.path] = d.signedUrl;
+    }
+  }
   return out;
 }

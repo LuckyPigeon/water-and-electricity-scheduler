@@ -21,11 +21,15 @@ export default function StepSlot() {
   );
 
   // 前面步驟沒完成就回去
-  if (!draft.geo || !draft.district || !draft.category) return <Navigate to="/order/new" replace />;
-  if (draft.media.length === 0) return <Navigate to="/order/new/media" replace />;
+  if ( !draft.geo || !draft.district || !draft.category ) {
+    return <Navigate to="/order/new" replace />;
+  }
+  if ( draft.media.length === 0 ) {
+    return <Navigate to="/order/new/media" replace />;
+  }
 
   async function next() {
-    if (!slot) {
+    if ( !slot ) {
       setError('請選擇日期與時段');
       return;
     }
@@ -38,11 +42,11 @@ export default function StepSlot() {
       p_slot_end: slot.end,
     });
     setChecking(false);
-    if (rpcError) {
+    if ( rpcError ) {
       setError('時段檢查失敗，請稍後再試');
       return;
     }
-    if (data) {
+    if ( data ) {
       setError(data as string); // 例：每晚 19:00 後不開放隔天時段，請改選後天以後
       return;
     }
