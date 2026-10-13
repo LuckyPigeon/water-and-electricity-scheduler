@@ -282,8 +282,11 @@ begin
              km_between(o.lat, o.lng, mp.start_lat, mp.start_lng)) as dist
     from master_profiles mp
     where master_basic_ok(mp.user_id, o.district, o.category, o.slot_start)
-      and not exists (select 1 from dispatch_offers d                    -- 條件 5：沒被派過這張單
-                      where d.order_id = o.id and d.master_id = mp.user_id)
+      -- 條件 5：沒拒絕、逾時、試排排不進過這張單（也排除正在等他回覆或已接的）。
+      -- 被 21:00 截止撤回（withdrawn）的不算：案主改時段後可以再派給他（10/13 決定，封測再看成效）
+      and not exists (select 1 from dispatch_offers d
+                      where d.order_id = o.id and d.master_id = mp.user_id
+                        and d.response::text <> 'withdrawn')
   )
   select c.mid, c.dist, e.est
   from c
@@ -381,8 +384,16 @@ begin
   end if;
 
   v_dl := offer_deadline(p_at);
+  -- 曾被 21:00 截止撤回的師傅再次派到：沿用同一筆（unique(order_id, master_id)），重設為等待回應，
+  -- close_note 留下撤回紀錄
   insert into dispatch_offers (order_id, master_id, offered_at, deadline_at)
   values (p_order_id, v_master, p_at, v_dl)
+  on conflict (order_id, master_id) do update
+     set offered_at = excluded.offered_at, deadline_at = excluded.deadline_at,
+         response = 'pending', responded_at = null,
+         close_note = '曾於 ' || to_char(dispatch_offers.responded_at at time zone 'Asia/Taipei', 'MM/DD HH24:MI')
+                      || ' 因 21:00 截止撤回，改時段後重新派出'
+   where dispatch_offers.response::text = 'withdrawn'
   returning id into v_offer;
 
   update orders set status = 'dispatched', assigned_master_id = v_master where id = p_order_id;

@@ -1,8 +1,11 @@
 -- 007 派單資料層的本機測試（不是給 Supabase 執行的）。
 -- 在本機 Postgres 依序跑 002、003、005、007 後執行：psql -d <db> -f 007_dispatch_test.sql
 -- 需要模擬 Supabase 的 auth.uid()、角色 anon／authenticated／service_role（見檔案開頭的資料）。
+-- 009 已併入 007，本檔也涵蓋 009（截止撤回的師傅改時段後可再派）。
+-- 日期固定用 2026/10/13～10/15，所以先關掉下單時段檢查 trigger（那是 003 的規則，不是本檔要測的）。
 \set ON_ERROR_STOP 1
 \pset pager off
+alter table orders disable trigger trg_orders_validate_booking;
 -- ids
 insert into auth.users (id) values
  ('00000000-0000-0000-0000-00000000000c'),('00000000-0000-0000-0000-0000000000a1'),
@@ -57,13 +60,13 @@ select dispatch_next((select id from t where k='o1'), '2026-10-13 10:41+08') - '
 select status, needs_reschedule_at is not null nr from orders where id=(select id from t where k='o1');
 select order_id is not null, response, close_note from dispatch_offers order by id;
 
-\echo '--- 案主改時段到 10/16（週五，超過師傅可接）再改 10/15；10/25 超過預授權期限'
+\echo '--- 案主改時段：12/25 超過預授權期限（預期錯誤）；改 10/15 成功'
 begin;
 set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select preauth_last_date((select id from t where k='o1'));
 savepoint b;
 \set ON_ERROR_STOP 0
-select customer_reschedule((select id from t where k='o1'),'2026-10-25 13:00+08','2026-10-25 17:00+08');
+select customer_reschedule((select id from t where k='o1'),'2026-12-25 13:00+08','2026-12-25 17:00+08');
 rollback to savepoint b;
 \set ON_ERROR_STOP 1
 select customer_reschedule((select id from t where k='o1'),'2026-10-15 13:00+08','2026-10-15 17:00+08');
@@ -118,3 +121,27 @@ set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0
 select count(*) a2_sees from orders;
 select my_offer_state((select id from t where k='o1'));
 commit;
+
+\echo '--- 009：21:00 截止撤回的師傅，改時段後可以再派給他'
+do $$
+declare v uuid; r jsonb;
+begin
+  insert into orders (customer_id,category,district,address,lat,lng,slot_start,slot_end,payment_status)
+  values ('00000000-0000-0000-0000-00000000000c','light','南屯區','x',24.15,120.64,'2026-10-14 09:00+08','2026-10-14 12:00+08','authorized')
+  returning id into v;
+  insert into t values ('o9', v);
+  r := dispatch_next(v, '2026-10-13 20:40+08');
+  raise notice '20:40 派出 → %（期限 %）', r->>'master_line_user_id', r->>'deadline_at';
+end $$;
+select order_id is not null as flagged from dispatch_cutoff_sweep('2026-10-13 21:00+08') where order_id = (select id from t where k='o9');
+select response, close_note from dispatch_offers where order_id = (select id from t where k='o9');
+begin;
+set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select customer_reschedule((select id from t where k='o9'),'2026-10-15 09:00+08','2026-10-15 12:00+08');
+commit;
+\echo '預期：再派給 Um1，同一筆 dispatch_offers 重設為 pending，close_note 留撤回紀錄'
+select dispatch_next((select id from t where k='o9'), '2026-10-14 09:00+08') ->> 'master_line_user_id' as redispatch_to;
+select response, deadline_at, close_note from dispatch_offers where order_id = (select id from t where k='o9');
+\echo '拒絕過 → 不會再派給他（預期 no_candidate）'
+select offer_release((select id from t where k='o9'),'00000000-0000-0000-0000-0000000000a1','declined',null,'2026-10-14 09:05+08') ->> 'outcome';
+select dispatch_next((select id from t where k='o9'), '2026-10-14 09:06+08') ->> 'outcome';
