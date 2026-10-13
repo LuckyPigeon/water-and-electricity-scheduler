@@ -8,6 +8,12 @@ import StepInfo from './pages/order/StepInfo';
 import StepMedia from './pages/order/StepMedia';
 import StepSlot from './pages/order/StepSlot';
 import StepConfirm from './pages/order/StepConfirm';
+import Reschedule from './pages/Reschedule';
+import MasterHome from './pages/master/MasterHome';
+import MasterSettings from './pages/master/MasterSettings';
+import PersonalJobs from './pages/master/PersonalJobs';
+import OfferPage from './pages/master/OfferPage';
+import AdminDispatch from './pages/admin/AdminDispatch';
 
 // AuthProvider 會先跑 liff.init()；LIFF 處理完 liff.state（深層連結）後才建立 Router，
 // 所以 https://liff.line.me/{LIFF_ID}/order/new 會正確進到 /order/new。
@@ -24,6 +30,12 @@ export default function App() {
             <Route path="confirm" element={<StepConfirm />} />
           </Route>
           <Route path="/orders/:id" element={<OrderDone />} />
+          <Route path="/orders/:id/reschedule" element={<Reschedule />} />
+          <Route path="/master" element={<MasterHome />} />
+          <Route path="/master/settings" element={<MasterSettings />} />
+          <Route path="/master/jobs" element={<PersonalJobs />} />
+          <Route path="/offers/:id" element={<OfferPage />} />
+          <Route path="/admin/dispatch" element={<AdminDispatch />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

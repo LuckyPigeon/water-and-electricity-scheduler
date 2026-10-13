@@ -1,9 +1,10 @@
 // 下單步驟 4：確認預約與預授權（C-05）
-// 送出 = 建立訂單（orders）→ 預授權 $300（MVP 為假金流 mock_authorize）→ 完成頁
+// 送出 = 建立訂單（orders）→ 預授權 $300（MVP 為假金流 mock_authorize）→ 派單（Edge Function dispatch）→ 完成頁
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import StepHeader from '../../components/StepHeader';
 import { formatSlot } from '../../lib/booking';
+import { kickDispatch } from '../../lib/dispatch';
 import { authorize, IS_MOCK, PLATFORM_FEE, PREAUTH_AMOUNT } from '../../lib/payment';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
@@ -74,7 +75,10 @@ export default function StepConfirm() {
       // 2. 預授權 $300（MVP 模擬）
       await authorize(orderId);
 
-      // 3. 完成：清掉草稿，到完成頁
+      // 3. 請系統派單（不等結果；失敗時每 5 分鐘的排程會補派）
+      void kickDispatch(orderId);
+
+      // 4. 完成：清掉草稿，到完成頁
       setDoneId(orderId);
       reset();
     } catch (e) {

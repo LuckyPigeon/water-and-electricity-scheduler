@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { liff } from '../lib/auth';
+import { slotText } from '../lib/format';
 import { supabase } from '../lib/supabase';
 
 interface OrderRow {
@@ -12,24 +13,30 @@ interface OrderRow {
   status: string;
   payment_status: string;
   payment_ref: string | null;
+  needs_reschedule_at: string | null;
 }
 
-const SLOT_NAME: Record<string, string> = { '09': '上午', '13': '下午', '18': '晚上' };
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
-// timestamptz（UTC）→ 台北時間的「10/11（日）下午 13:00–17:00」
-function slotText(start: string, end: string) {
-  const fmt = (iso: string) =>
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).format(new Date(iso)); // 2026-10-11, 13:00
-  const [sd, st] = fmt(start).split(', ');
-  const [, et] = fmt(end).split(', ');
-  const [y, m, d] = sd.split('-').map(Number);
-  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `${m}/${d}（${wd}）${SLOT_NAME[st.slice(0, 2)] ?? ''} ${st}–${et}`;
-}
+const STATUS_TITLE: Record<string, string> = {
+  pending_dispatch: '預約已送出',
+  dispatched: '預約已送出',
+  accepted: '已有師傅接單',
+  scheduled: '已排定抵達時間',
+  cancelled: '預約已取消',
+  completed: '已完工',
+};
+const STATUS_TEXT: Record<string, string> = {
+  pending_dispatch: '系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。',
+  dispatched: '系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。',
+  accepted: '師傅會在您選的時段內抵達，確切時間會在前一晚 21:00 後通知您。',
+  cancelled: '這筆預約已取消。',
+};
+const PAYMENT_TEXT: Record<string, string> = {
+  unauthorized: '未完成',
+  authorized: '$300 已完成（測試期間為模擬）',
+  voided: '已解除，未收任何費用',
+  captured: '已收取 $300',
+  settled: '已解除',
+};
 
 export default function OrderDone() {
   const { id } = useParams();
@@ -43,7 +50,7 @@ export default function OrderDone() {
     let cancelled = false;
     supabase
       .from('orders')
-      .select('id, address, slot_start, slot_end, status, payment_status, payment_ref')
+      .select('id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at')
       .eq('id', id!)
       .maybeSingle()
       .then(({ data, error }) => {
@@ -87,9 +94,19 @@ export default function OrderDone() {
 
   return (
     <div className="page">
-      <div className="done-icon">✓</div>
-      <h1 className="center-text">預約已送出</h1>
-      <p className="center-text muted">系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。</p>
+      {order.needs_reschedule_at ? (
+        <>
+          <h1 className="center-text">請改選時段</h1>
+          <p className="center-text muted">您選的時段目前沒有師傅排得進去，請改時段或取消（不收費）。</p>
+          <Link className="btn primary block" to={`/orders/${order.id}/reschedule`}>改時段或取消</Link>
+        </>
+      ) : (
+        <>
+          <div className="done-icon">{order.status === 'cancelled' ? '✕' : '✓'}</div>
+          <h1 className="center-text">{STATUS_TITLE[order.status] ?? '預約已送出'}</h1>
+          <p className="center-text muted">{STATUS_TEXT[order.status] ?? ''}</p>
+        </>
+      )}
 
       <section className="summary">
         <div className="summary-row">
@@ -102,7 +119,7 @@ export default function OrderDone() {
         </div>
         <div className="summary-row">
           <span className="muted">預授權</span>
-          <span>{order.payment_status === 'authorized' ? '$300 已完成（測試期間為模擬）' : '未完成'}</span>
+          <span>{PAYMENT_TEXT[order.payment_status] ?? order.payment_status}</span>
         </div>
         <div className="summary-row">
           <span className="muted">訂單編號</span>

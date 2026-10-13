@@ -28,6 +28,12 @@ export default function Home() {
       </p>
 
       <Link className="btn primary block" to="/order/new">我要預約水電</Link>
+      {(me.role === 'master' || me.role === 'admin') && (
+        <Link className="btn block" to="/master">師傅專區（派單、設定、私人行程）</Link>
+      )}
+      {me.role === 'admin' && (
+        <Link className="btn block" to="/admin/dispatch">後台：派單狀態</Link>
+      )}
 
       {import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug') ? (
         <pre className="debug">
