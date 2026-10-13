@@ -13,6 +13,7 @@ npm run dev
 
 - LIFF 登入需要在 LINE 裡開（`https://liff.line.me/{LIFF_ID}`），本機 `localhost` 只能確認畫面與建置是否正常。
 - 網址加上 `?debug` 會在首頁顯示登入資訊。
+- `npm run lint`：ESLint（`eslint.config.js`，程式風格＋基本錯誤）＋ oxlint（React）；`npm run lint:fix` 自動修風格（補大括號、括號空格、分號、縮排），每行長度要自己斷行。
 
 ## 部署
 
