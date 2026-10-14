@@ -330,11 +330,13 @@ async function tick() {
   result.cutoff = cut.length;
 
   // 2. 逾時改派、待派單補派
-  const ids = [ ...new Set( await rpc<string[]>( 'dispatch_expire', {}))];
+  const expired = await rpc<string[]>( 'dispatch_expire', {});
+  const ids = [ ...new Set( expired )]; // 同一張單可能同時是「逾時」與「待派單」，去掉重複
   const dispatched = [];
   for ( const id of ids ) {
     try {
-      dispatched.push( await dispatchOrder( id ));
+      const r = await dispatchOrder( id );
+      dispatched.push( r );
     } catch ( e ) {
       dispatched.push({ order_id: id, error: String( e )});
     }
