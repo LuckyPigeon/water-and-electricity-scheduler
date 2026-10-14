@@ -42,7 +42,7 @@
    - vehicle `speed_factor`：縮放所有行車時間，**×1.3 → `speed_factor ≈ 0.77`**（1 / 1.3）
    - job `setup`：每站固定時間，可放「停車、上樓 10 分鐘」，和施工時間 `service` 分開，之後才看得出誤差來源
    - 自帶 `matrices.durations`：若 ORS 的 VROOM 版本不支援 `speed_factor`，改先呼叫 `/v2/matrix` 取車程、×1.3 後當自訂矩陣傳入
-   - W3 第一件事：用本測試頁加上 `speed_factor`／`setup` 實測 ORS 是否接受（VROOM 文件支援，但 ORS 公開 API 的版本需實測）
+   - **10/15 實測結果：** ORS 公開 API 接受 `speed_factor` 與 `setup`，且確實生效（`dispatch` 的 ORS 自我測試：逢甲→台中車站，`speed_factor` 與自取車程 ×1.3 排出相同的 23 分）。接單試排與前一晚排程採用 `speed_factor`
 2. **無地點私人行程的前後 30 分鐘緩衝**（計畫第六章派單條件 2）spike 沒套用。實作時 break 改為「開始時間提前 30 分、`service` 加 60 分」（本例佔用 11:30–13:30）；套上後 #2 可能排不進上午，正好由派單試排擋下
 3. **前一晚排程推播師傅的出發時間**用 ORS 回傳的 `start` 步驟 `arrival`
 4. 正式測試換成台中服務區域的地址，並用實際抵達時間（`arrived_at`）校正 ×1.3 係數

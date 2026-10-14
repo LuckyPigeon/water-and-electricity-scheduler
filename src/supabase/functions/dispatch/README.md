@@ -33,6 +33,8 @@
 
 ## ORS 自我測試（W3 第一件事）
 
+> **10/15 已測：** `speed_factor` 與 `matrix` 都成功，排出相同結果，代表 `speed_factor` 確實生效 → 不用設 `ORS_TRAVEL_MODE`。之後換 ORS key 或 ORS 改版時可再跑一次確認。
+
 LIFF 首頁 →「後台：派單狀態」→ 最下方「ORS 自我測試」→ 執行。看回傳：
 
 | 結果 | 設定 |
