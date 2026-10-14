@@ -78,7 +78,8 @@ export default function OfferPage() {
       setDeadline( d.data?.deadline_at ?? null );
       if ( row ) {
         setDuration(( cur ) => cur ?? row.estimated_duration ?? row.default_duration ?? 60 );
-        setMedia( await signedUrls( row.media_paths ));
+        const urls = await signedUrls( row.media_paths );
+        setMedia( urls );
       }
     } catch ( e ) {
       setLoadError( e instanceof Error ? e.message : String( e ));
@@ -143,7 +144,8 @@ export default function OfferPage() {
     setBusy( true );
     setActionError( undefined );
     try {
-      setResult( await declineOffer( order!.id ));
+      const r = await declineOffer( order!.id );
+      setResult( r );
       setConfirmDecline( false );
       await load();
     } catch ( e ) {
