@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint . && oxlint",
-    "lint:fix": "eslint . --fix",
+    "lint": "cd ../.. && eslint -c src/liff-app/eslint.config.js src && cd src/liff-app && oxlint",
+    "lint:fix": "cd ../.. && eslint -c src/liff-app/eslint.config.js src --fix",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "eslint": "^9.39.5",
+    "eslint-plugin-html": "^8.2.1",
     "globals": "^17.13.0",
     "oxlint": "^1.81.0",
     "typescript": "~6.0.2",

@@ -1,16 +1,31 @@
 // ESLint：程式風格（@stylistic）＋基本錯誤檢查（js／typescript-eslint recommended）
-// React 相關檢查仍交給 oxlint（npm run lint 會兩個都跑）
+// 整個 repo 共用這一份（前端、Edge Functions、src 底下 HTML 的 <script>）。
+//   npm run lint（在 src/liff-app 執行）會切到 repo 根目錄跑 ESLint，再回來跑 oxlint（React 相關檢查）
 import js from '@eslint/js';
 import stylistic from '@stylistic/eslint-plugin';
+import html from 'eslint-plugin-html';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: [ 'dist', 'node_modules' ] },
+  { ignores: [ '**/dist/**', '**/node_modules/**' ] },
   js.configs.recommended,
   tseslint.configs.recommended,
+  // HTML 裡的 <script>（W1 測試頁、ORS spike）
   {
-    files: [ '**/*.{js,ts,tsx}' ],
+    files: [ '**/*.html' ],
+    plugins: { html },
+    // <script> 內的程式比 <script> 標籤多縮 2 格，其餘照一般 2 格縮排
+    settings: { 'html/indent': '+2', 'html/report-bad-indent': 'error' },
+    languageOptions: { sourceType: 'script', globals: { liff: 'readonly', supabase: 'readonly' } },
+  },
+  // Supabase Edge Functions（Deno）
+  {
+    files: [ '**/supabase/functions/**/*.ts' ],
+    languageOptions: { globals: { Deno: 'readonly' } },
+  },
+  {
+    files: [ '**/*.{js,ts,tsx,html}' ],
     languageOptions: {
       ecmaVersion: 2022,
       globals: { ...globals.browser, ...globals.node },
@@ -24,6 +39,7 @@ export default tseslint.config(
       '@stylistic/keyword-spacing': 'error',
       '@stylistic/indent': [ 'error', 2 ],
       '@stylistic/no-trailing-spaces': 'error',
+      '@stylistic/max-statements-per-line': [ 'error', { max: 1 } ],   // 一行一個敘述（補大括號後不會留下 a; b; 擠在一行）
       // 括號內側一律留空格：if ( x ) {、foo( x )、( a ) => …
       // 例外：緊鄰另一個括號時不加，例如 foo(() => …)、foo({ a })、foo([ 1 ])、)})；空括號 foo() 不加
       '@stylistic/space-in-parens': [ 'error', 'always', { exceptions: [ '{}', '[]', '()', 'empty' ] } ],
@@ -36,7 +52,7 @@ export default tseslint.config(
       '@stylistic/max-len': [ 'error', {
         code: 120, ignoreStrings: true, ignoreTemplateLiterals: true, ignoreComments: true, ignoreUrls: true,
       } ],
-      // 全形空白是畫面上刻意用的間隔（例：「身分：案主　·　看得到 3 筆訂單」）
+      // 全形空白是畫面上刻意用的間隔（例：首頁「身分」那行用全形空白隔開）
       'no-irregular-whitespace': [ 'error', { skipStrings: true, skipTemplates: true, skipJSXText: true, skipComments: true } ],
     },
   },
