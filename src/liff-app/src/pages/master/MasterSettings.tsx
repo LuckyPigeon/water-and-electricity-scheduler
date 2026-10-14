@@ -21,7 +21,7 @@ interface Form {
   weekly: Set<string>; // `${weekday}:${slot_code}`
 }
 
-const toggle = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((v) => v !== x) : [...xs, x]);
+const toggle = ( xs: string[], x: string ) => ( xs.includes( x ) ? xs.filter(( v ) => v !== x ) : [...xs, x]);
 
 export default function MasterSettings() {
   const { me } = useAuth();
@@ -30,8 +30,8 @@ export default function MasterSettings() {
   const slots = useTimeSlots();
   const [form, setForm] = useState<Form>();
   const [loadError, setLoadError] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState( false );
+  const [locating, setLocating] = useState( false );
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
 
   const allowed = me.role === 'master' || me.role === 'admin';
@@ -41,12 +41,12 @@ export default function MasterSettings() {
       return;
     }
     Promise.all([
-      supabase.from('master_profiles').select('*').eq('user_id', me.id).maybeSingle(),
-      supabase.from('master_weekly_slots').select('weekday, slot_code').eq('master_id', me.id),
-      supabase.from('users').select('phone').eq('id', me.id).single(),
+      supabase.from( 'master_profiles' ).select( '*' ).eq( 'user_id', me.id ).maybeSingle(),
+      supabase.from( 'master_weekly_slots' ).select( 'weekday, slot_code' ).eq( 'master_id', me.id ),
+      supabase.from( 'users' ).select( 'phone' ).eq( 'id', me.id ).single(),
     ]).then(([p, w, u]) => {
       if ( p.error || w.error || u.error ) {
-        setLoadError((p.error ?? w.error ?? u.error)!.message);
+        setLoadError(( p.error ?? w.error ?? u.error )!.message );
         return;
       }
       const mp = p.data;
@@ -58,7 +58,7 @@ export default function MasterSettings() {
         businessAddress: mp?.business_address ?? '',
         phone: u.data?.phone ?? '',
         accepting: mp?.is_accepting ?? true,
-        weekly: new Set((w.data ?? []).map((r) => `${r.weekday}:${r.slot_code}`)),
+        weekly: new Set(( w.data ?? []).map(( r ) => `${r.weekday}:${r.slot_code}` )),
       });
     });
   }, [allowed, me.id]);
@@ -80,23 +80,23 @@ export default function MasterSettings() {
   }
 
   const slotList = slots.data;
-  const set = (patch: Partial<Form>) => {
+  const set = ( patch: Partial<Form> ) => {
     setForm({ ...form, ...patch });
-    setMsg(undefined);
+    setMsg( undefined );
   };
 
   async function locateStart() {
-    if ( !form!.startAddress.trim() ) {
+    if ( !form!.startAddress.trim()) {
       return;
     }
-    setLocating(true);
+    setLocating( true );
     try {
-      const r = await geocodeAddress(form!.startAddress.trim());
+      const r = await geocodeAddress( form!.startAddress.trim());
       set({ start: { lat: r.lat, lng: r.lng, formatted: r.formatted_address } });
     } catch ( e ) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String( e ) });
     } finally {
-      setLocating(false);
+      setLocating( false );
     }
   }
 
@@ -106,54 +106,54 @@ export default function MasterSettings() {
     !form.start && '請確認出發地點（按「定位」）',
     !form.businessAddress.trim() && '請填寫真實聯絡地址',
     form.weekly.size === 0 && '請勾選可接時段',
-  ].filter(Boolean) as string[];
+  ].filter( Boolean ) as string[];
 
   async function save() {
-    setSaving(true);
-    setMsg(undefined);
+    setSaving( true );
+    setMsg( undefined );
     try {
-      const { error: pErr } = await supabase.from('master_profiles').upsert({
+      const { error: pErr } = await supabase.from( 'master_profiles' ).upsert({
         user_id: me.id,
         service_districts: form!.districts,
         skills: form!.skills,
-        start_address: form!.start?.formatted ?? (form!.startAddress.trim() || null),
+        start_address: form!.start?.formatted ?? ( form!.startAddress.trim() || null ),
         start_lat: form!.start?.lat ?? null,
         start_lng: form!.start?.lng ?? null,
         business_address: form!.businessAddress.trim() || null,
         is_accepting: form!.accepting,
       });
       if ( pErr ) {
-        throw new Error('儲存設定失敗：' + pErr.message);
+        throw new Error( '儲存設定失敗：' + pErr.message );
       }
 
-      const { error: uErr } = await supabase.from('users').update({ phone: form!.phone.trim() || null }).eq('id', me.id);
+      const { error: uErr } = await supabase.from( 'users' ).update({ phone: form!.phone.trim() || null }).eq( 'id', me.id );
       if ( uErr ) {
-        throw new Error('儲存手機失敗：' + uErr.message);
+        throw new Error( '儲存手機失敗：' + uErr.message );
       }
 
       // 每週時段：整批換掉
-      const { error: dErr } = await supabase.from('master_weekly_slots').delete().eq('master_id', me.id);
+      const { error: dErr } = await supabase.from( 'master_weekly_slots' ).delete().eq( 'master_id', me.id );
       if ( dErr ) {
-        throw new Error('儲存時段失敗：' + dErr.message);
+        throw new Error( '儲存時段失敗：' + dErr.message );
       }
-      const rows = [...form!.weekly].map((k) => {
-        const [weekday, slot_code] = k.split(':');
-        return { master_id: me.id, weekday: Number(weekday), slot_code };
+      const rows = [...form!.weekly].map(( k ) => {
+        const [weekday, slot_code] = k.split( ':' );
+        return { master_id: me.id, weekday: Number( weekday ), slot_code };
       });
       if ( rows.length ) {
-        const { error: iErr } = await supabase.from('master_weekly_slots').insert(rows);
+        const { error: iErr } = await supabase.from( 'master_weekly_slots' ).insert( rows );
         if ( iErr ) {
-          throw new Error('儲存時段失敗：' + iErr.message);
+          throw new Error( '儲存時段失敗：' + iErr.message );
         }
       }
       setMsg({
         ok: true,
-        text: problems.length ? `已儲存。還差：${problems.join('、')}，補齊前不會收到派單。` : '已儲存，符合條件的訂單會派給你。',
+        text: problems.length ? `已儲存。還差：${problems.join( '、' )}，補齊前不會收到派單。` : '已儲存，符合條件的訂單會派給你。',
       });
     } catch ( e ) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String( e ) });
     } finally {
-      setSaving(false);
+      setSaving( false );
     }
   }
 
@@ -163,18 +163,18 @@ export default function MasterSettings() {
       <h1>師傅設定</h1>
 
       <label className="agree" style={{ marginTop: 12 }}>
-        <input type="checkbox" checked={form.accepting} onChange={(e) => set({ accepting: e.target.checked })} />
+        <input type="checkbox" checked={form.accepting} onChange={( e ) => set({ accepting: e.target.checked })} />
         <span>{form.accepting ? '接單中' : '暫停接單（不會收到新派單）'}</span>
       </label>
 
       <section className="field">
         <label>服務區域（可多選）</label>
         <div className="chips">
-          {areas.data.map((a) => (
+          {areas.data.map(( a ) => (
             <button key={a.district} type="button"
-              className={form.districts.includes(a.district) ? 'chip selected' : 'chip'}
-              aria-pressed={form.districts.includes(a.district)}
-              onClick={() => set({ districts: toggle(form.districts, a.district) })}>
+              className={form.districts.includes( a.district ) ? 'chip selected' : 'chip'}
+              aria-pressed={form.districts.includes( a.district )}
+              onClick={() => set({ districts: toggle( form.districts, a.district ) })}>
               {a.district}
             </button>
           ))}
@@ -184,11 +184,11 @@ export default function MasterSettings() {
       <section className="field">
         <label>技能（可多選）</label>
         <div className="chips" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-          {categories.data.map((c) => (
+          {categories.data.map(( c ) => (
             <button key={c.code} type="button"
-              className={form.skills.includes(c.code) ? 'chip selected' : 'chip'}
-              aria-pressed={form.skills.includes(c.code)}
-              onClick={() => set({ skills: toggle(form.skills, c.code) })}>
+              className={form.skills.includes( c.code ) ? 'chip selected' : 'chip'}
+              aria-pressed={form.skills.includes( c.code )}
+              onClick={() => set({ skills: toggle( form.skills, c.code ) })}>
               {c.name}
             </button>
           ))}
@@ -201,26 +201,26 @@ export default function MasterSettings() {
           <thead>
             <tr>
               <th />
-              {slotList.map((s) => <th key={s.code}>{s.name}</th>)}
+              {slotList.map(( s ) => <th key={s.code}>{s.name}</th> )}
             </tr>
           </thead>
           <tbody>
-            {WEEK.map((wd) => (
+            {WEEK.map(( wd ) => (
               <tr key={wd}>
                 <th>週{WD[wd]}</th>
-                {slotList.map((s) => {
+                {slotList.map(( s ) => {
                   const k = `${wd}:${s.code}`;
-                  const on = form.weekly.has(k);
+                  const on = form.weekly.has( k );
                   return (
                     <td key={s.code}>
                       <button type="button" className={on ? 'cell on' : 'cell'} aria-pressed={on}
                         aria-label={`週${WD[wd]}${s.name}`}
                         onClick={() => {
-                          const w = new Set(form.weekly);
+                          const w = new Set( form.weekly );
                           if ( on ) {
-                            w.delete(k);
+                            w.delete( k );
                           } else {
-                            w.add(k);
+                            w.add( k );
                           }
                           set({ weekly: w });
                         }}>
@@ -241,7 +241,7 @@ export default function MasterSettings() {
         <p className="muted small" style={{ margin: 0 }}>每天出門的地方（家或工作室），用來估算車程與排路線。</p>
         <div className="address-row">
           <input className="input" value={form.startAddress} placeholder="例：台中市西屯區台灣大道三段99號"
-            onChange={(e) => set({ startAddress: e.target.value, start: undefined })} />
+            onChange={( e ) => set({ startAddress: e.target.value, start: undefined })} />
           <button type="button" className="btn small-btn" style={{ marginTop: 8 }} onClick={locateStart}
             disabled={locating || !form.startAddress.trim()}>
             {locating ? '…' : '定位'}
@@ -253,13 +253,13 @@ export default function MasterSettings() {
       <section className="field">
         <label>真實聯絡地址（必填）</label>
         <p className="muted small" style={{ margin: 0 }}>只有平台看得到，案主看不到；發生糾紛時平台才找得到你。</p>
-        <input className="input" value={form.businessAddress} onChange={(e) => set({ businessAddress: e.target.value })} />
+        <input className="input" value={form.businessAddress} onChange={( e ) => set({ businessAddress: e.target.value })} />
       </section>
 
       <section className="field">
         <label>手機</label>
         <p className="muted small" style={{ margin: 0 }}>只有平台看得到，平常不會給案主。</p>
-        <input className="input" inputMode="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+        <input className="input" inputMode="tel" value={form.phone} onChange={( e ) => set({ phone: e.target.value })} />
       </section>
 
       {msg && <p className={msg.ok ? 'geo-ok' : 'field-error'}>{msg.text}</p>}

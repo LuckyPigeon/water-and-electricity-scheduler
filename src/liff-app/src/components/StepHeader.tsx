@@ -6,13 +6,13 @@ export default function StepHeader({ step }: { step: number }) {
   const navigate = useNavigate();
   return (
     <header className="step-header">
-      <button type="button" className="back" onClick={() => navigate(-1)} aria-label="上一頁">‹</button>
+      <button type="button" className="back" onClick={() => navigate( -1 )} aria-label="上一頁">‹</button>
       <div>
         <div className="muted small">步驟 {step + 1}／{ORDER_STEPS.length}</div>
         <h1>{ORDER_STEPS[step]}</h1>
       </div>
       <div className="progress" aria-hidden>
-        {ORDER_STEPS.map((_, i) => (
+        {ORDER_STEPS.map(( _, i ) => (
           <span key={i} className={i <= step ? 'on' : ''} />
         ))}
       </div>

@@ -20,23 +20,29 @@ interface Props {
   lat: number;
   lng: number;
   value?: { date: string; code: string };
-  onChange: (slot: PickedSlot | undefined) => void;
+  onChange: ( slot: PickedSlot | undefined ) => void;
   lastDate?: string; // YYYY-MM-DD（含）
   exclude?: { date: string; code: string }; // 原本的時段（改時段時不能再選）
 }
 
-function toPicked(date: string, s: TimeSlot): PickedSlot {
-  return { date, code: s.code, name: s.name, start: taipeiIso(date, s.start_time), end: taipeiIso(date, s.end_time) };
+function toPicked( date: string, s: TimeSlot ): PickedSlot {
+  return {
+    date,
+    code: s.code,
+    name: s.name,
+    start: taipeiIso( date, s.start_time ),
+    end: taipeiIso( date, s.end_time ),
+  };
 }
 
-export default function SlotPicker({ district, category, lat, lng, value, onChange, lastDate, exclude }: Props) {
+export default function SlotPicker({ district, category, lat, lng, value, onChange, lastDate, exclude }: Props ) {
   const slots = useTimeSlots();
   const { dates, tomorrowClosed } = useMemo(() => {
     const r = bookableDates();
-    return { ...r, dates: lastDate ? r.dates.filter((d) => d.date <= lastDate) : r.dates };
+    return { ...r, dates: lastDate ? r.dates.filter(( d ) => d.date <= lastDate ) : r.dates };
   }, [lastDate]);
   const [date, setDate] = useState<string | undefined>(
-    value && dates.some((d) => d.date === value.date) ? value.date : undefined,
+    value && dates.some(( d ) => d.date === value.date ) ? value.date : undefined,
   );
   // 每天的可用狀態：undefined = 還沒查；{} 查詢失敗時當作都可選（送出時資料庫仍會把關）
   const [avail, setAvail] = useState<Record<string, Record<string, boolean>>>({});
@@ -46,42 +52,42 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
   useEffect(() => setAvail({}), [key]);
 
   useEffect(() => {
-    if ( !date || avail[date] ) {
+    if ( !date || avail[date]) {
       return;
     }
     slotAvailability({ district, category, lat, lng, date })
-      .then((r) => setAvail((a) => ({ ...a, [date]: r })))
-      .catch(() => setAvail((a) => ({ ...a, [date]: {} })));
+      .then(( r ) => setAvail(( a ) => ({ ...a, [date]: r })))
+      .catch(() => setAvail(( a ) => ({ ...a, [date]: {} })));
   }, [date, avail, district, category, lat, lng]);
 
-  const isFull = (d: string, code: string) =>
-    (exclude?.date === d && exclude.code === code) || avail[d]?.[code] === false;
+  const isFull = ( d: string, code: string ) =>
+    ( exclude?.date === d && exclude.code === code ) || avail[d]?.[code] === false;
   const dayAvail = date ? avail[date] : undefined;
-  const allFull = Boolean(date && dayAvail && slots.data?.every((s) => isFull(date, s.code)));
+  const allFull = Boolean( date && dayAvail && slots.data?.every(( s ) => isFull( date, s.code )));
 
   // 這天都滿了：往後找最近一個有空的時段推薦
   useEffect(() => {
     if ( !allFull || !date || !slots.data ) {
-      setSuggestion(undefined);
+      setSuggestion( undefined );
       return;
     }
     let cancelled = false;
-    (async () => {
-      for ( const d of dates.filter((x) => x.date > date) ) {
+    ( async () => {
+      for ( const d of dates.filter(( x ) => x.date > date )) {
         const r = avail[d.date]
-          ?? (await slotAvailability({ district, category, lat, lng, date: d.date }).catch(() => ({})));
+          ?? ( await slotAvailability({ district, category, lat, lng, date: d.date }).catch(() => ({})));
         if ( cancelled ) {
           return;
         }
-        setAvail((a) => (a[d.date] ? a : { ...a, [d.date]: r }));
-        const isExcluded = (code: string) => exclude?.date === d.date && exclude.code === code;
-        const s = slots.data!.find((x) => r[x.code] !== false && !isExcluded(x.code));
+        setAvail(( a ) => ( a[d.date] ? a : { ...a, [d.date]: r }));
+        const isExcluded = ( code: string ) => exclude?.date === d.date && exclude.code === code;
+        const s = slots.data!.find(( x ) => r[x.code] !== false && !isExcluded( x.code ));
         if ( s ) {
           return setSuggestion({ d, s });
         }
       }
       if ( !cancelled ) {
-        setSuggestion(null);
+        setSuggestion( null );
       }
     })();
     return () => {
@@ -98,19 +104,19 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
     return <p className="muted">載入中…</p>;
   }
 
-  const otherFree = date ? slots.data.filter((s) => !isFull(date, s.code)) : [];
+  const otherFree = date ? slots.data.filter(( s ) => !isFull( date, s.code )) : [];
 
   return (
     <>
       <section className="field">
         <label>日期</label>
         <div className="date-row">
-          {dates.map((d) => (
+          {dates.map(( d ) => (
             <button key={d.date} type="button" className={d.date === date ? 'date-chip selected' : 'date-chip'}
               aria-pressed={d.date === date}
               onClick={() => {
-                setDate(d.date);
-                onChange(undefined);
+                setDate( d.date );
+                onChange( undefined );
               }}>
               <span className="small">{d.relative ?? `週${d.weekday}`}</span>
               <strong>{d.md}</strong>
@@ -127,23 +133,23 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
         {!date && <p className="muted small">請先選擇日期</p>}
         {date && !dayAvail && <p className="muted small">查詢師傅空檔中…</p>}
         <div className="slot-list">
-          {slots.data.map((s) => {
-            const full = Boolean(date && isFull(date, s.code));
+          {slots.data.map(( s ) => {
+            const full = Boolean( date && isFull( date, s.code ));
             const isSel = value?.date === date && value?.code === s.code;
             return (
               <button key={s.code} type="button"
                 className={`slot-card${isSel ? ' selected' : ''}${full ? ' full' : ''}`}
                 disabled={!date || !dayAvail || full} aria-pressed={isSel}
-                onClick={() => onChange(toPicked(date!, s))}>
+                onClick={() => onChange( toPicked( date!, s ))}>
                 <strong>{s.name}</strong>
-                <span>{hhmm(s.start_time)}–{hhmm(s.end_time)}</span>
+                <span>{hhmm( s.start_time )}–{hhmm( s.end_time )}</span>
                 {full && <span className="badge">{exclude && exclude.date === date && exclude.code === s.code ? '原時段' : '已排滿'}</span>}
               </button>
             );
           })}
         </div>
         {date && dayAvail && !allFull && otherFree.length < slots.data.length && (
-          <p className="muted small">已排滿的時段可以改選：{otherFree.map((s) => s.name).join('、')}，或其他日期。</p>
+          <p className="muted small">已排滿的時段可以改選：{otherFree.map(( s ) => s.name ).join( '、' )}，或其他日期。</p>
         )}
         {allFull && (
           <div className="geo-warn">
@@ -152,8 +158,8 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
             {suggestion === null && ' 可預約的日期內都沒有空檔，請稍後再試。'}
             {suggestion && (
               <button type="button" className="link-btn" onClick={() => {
-                setDate(suggestion.d.date);
-                onChange(toPicked(suggestion.d.date, suggestion.s));
+                setDate( suggestion.d.date );
+                onChange( toPicked( suggestion.d.date, suggestion.s ));
               }}>
                 改選 {suggestion.d.md}（週{suggestion.d.weekday}）{suggestion.s.name} ›
               </button>

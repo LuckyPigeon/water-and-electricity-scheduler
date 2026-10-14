@@ -40,77 +40,77 @@ export default function StepMedia() {
   const localUrls = useRef<string[]>([]);
 
   const media = draft.media;
-  const count = (k: MediaKind) =>
-    media.filter((m) => m.kind === k).length + pending.filter((p) => p.kind === k).length;
-  const uploading = pending.some((p) => !p.error);
+  const count = ( k: MediaKind ) =>
+    media.filter(( m ) => m.kind === k ).length + pending.filter(( p ) => p.kind === k ).length;
+  const uploading = pending.some(( p ) => !p.error );
 
   // 重新整理後沒有本機預覽 → 向 Storage 要簽名網址（每個檔案只要一次）
-  const requested = useRef(new Set<string>());
+  const requested = useRef( new Set<string>());
   useEffect(() => {
-    const missing = media.map((m) => m.path).filter((p) => !previews[p] && !requested.current.has(p));
+    const missing = media.map(( m ) => m.path ).filter(( p ) => !previews[p] && !requested.current.has( p ));
     if ( missing.length === 0 ) {
       return;
     }
-    missing.forEach((p) => requested.current.add(p));
-    signedUrls(missing)
-      .then((urls) => setPreviews((prev) => ({ ...urls, ...prev })))
+    missing.forEach(( p ) => requested.current.add( p ));
+    signedUrls( missing )
+      .then(( urls ) => setPreviews(( prev ) => ({ ...urls, ...prev })))
       .catch(() => {
         /* 縮圖載不出來只顯示圖示，不影響下單 */
       });
   }, [media, previews]);
 
   // 離開頁面時釋放本機預覽
-  useEffect(() => () => localUrls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  useEffect(() => () => localUrls.current.forEach(( u ) => URL.revokeObjectURL( u )), []);
 
-  function patchPending(id: string, patch: Partial<Pending>) {
-    setPending((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  function patchPending( id: string, patch: Partial<Pending> ) {
+    setPending(( list ) => list.map(( p ) => ( p.id === id ? { ...p, ...patch } : p )));
   }
 
-  async function start(item: Pending) {
+  async function start( item: Pending ) {
     try {
-      const { blob, type, ext } = await prepare(item.file, item.kind);
+      const { blob, type, ext } = await prepare( item.file, item.kind );
       if ( blob.size > MAX_BYTES ) {
-        throw new Error(`超過 50MB（${formatSize(blob.size)}），請剪短後再上傳`);
+        throw new Error( `超過 50MB（${formatSize( blob.size )}），請剪短後再上傳` );
       }
-      const path = buildPath(me.id, ext);
-      const task = upload(path, blob, type, (r) => patchPending(item.id, { progress: r }));
-      patchPending(item.id, { abort: task.abort, error: undefined, progress: 0 });
+      const path = buildPath( me.id, ext );
+      const task = upload( path, blob, type, ( r ) => patchPending( item.id, { progress: r }));
+      patchPending( item.id, { abort: task.abort, error: undefined, progress: 0 });
       await task.promise;
 
       const done: DraftMedia = { path, kind: item.kind, size: blob.size, name: item.file.name };
-      update((d) => ({ media: [...d.media, done] }));
-      setPreviews((prev) => ({ ...prev, [path]: item.preview }));
-      setPending((list) => list.filter((p) => p.id !== item.id));
+      update(( d ) => ({ media: [...d.media, done] }));
+      setPreviews(( prev ) => ({ ...prev, [path]: item.preview }));
+      setPending(( list ) => list.filter(( p ) => p.id !== item.id ));
     } catch ( e ) {
-      patchPending(item.id, { error: e instanceof Error ? e.message : String(e), abort: undefined });
+      patchPending( item.id, { error: e instanceof Error ? e.message : String( e ), abort: undefined });
     }
   }
 
-  function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
+  function onPick( e: ChangeEvent<HTMLInputElement> ) {
+    const files = Array.from( e.target.files ?? []);
     e.target.value = ''; // 讓同一個檔案可以再選一次
     const msgs: string[] = [];
-    let images = count('image');
-    let videos = count('video');
+    let images = count( 'image' );
+    let videos = count( 'video' );
     const added: Pending[] = [];
 
     for ( const file of files ) {
-      const kind = kindOf(file);
+      const kind = kindOf( file );
       if ( !kind ) {
-        msgs.push(`「${file.name}」不是照片或影片`);
+        msgs.push( `「${file.name}」不是照片或影片` );
         continue;
       }
       // 影片在前端先擋；照片會先壓縮，壓完通常遠小於 50MB
       if ( kind === 'video' && file.size > MAX_BYTES ) {
-        msgs.push(`影片「${file.name}」${formatSize(file.size)}，超過 50MB 上限。請剪短（建議 30 秒內）或改拍照片`);
+        msgs.push( `影片「${file.name}」${formatSize( file.size )}，超過 50MB 上限。請剪短（建議 30 秒內）或改拍照片` );
         continue;
       }
       if ( kind === 'image' && images >= MAX_IMAGES ) {
-        msgs.push(`照片最多 ${MAX_IMAGES} 張，多的已略過`);
+        msgs.push( `照片最多 ${MAX_IMAGES} 張，多的已略過` );
         continue;
       }
       if ( kind === 'video' && videos >= MAX_VIDEOS ) {
-        msgs.push(`影片最多 ${MAX_VIDEOS} 支，多的已略過`);
+        msgs.push( `影片最多 ${MAX_VIDEOS} 支，多的已略過` );
         continue;
       }
       if ( kind === 'image' ) {
@@ -119,29 +119,29 @@ export default function StepMedia() {
         videos++;
       }
 
-      const preview = URL.createObjectURL(file);
-      localUrls.current.push(preview);
+      const preview = URL.createObjectURL( file );
+      localUrls.current.push( preview );
       added.push({ id: `${Date.now()}-${Math.random()}`, file, kind, preview, progress: 0 });
     }
 
-    setNotices([...new Set(msgs)]);
+    setNotices([...new Set( msgs )]);
     if ( added.length === 0 ) {
       return;
     }
-    setPending((list) => [...list, ...added]);
-    added.forEach(start);
+    setPending(( list ) => [...list, ...added]);
+    added.forEach( start );
   }
 
-  function removeDone(m: DraftMedia) {
-    update((d) => ({ media: d.media.filter((x) => x.path !== m.path) }));
+  function removeDone( m: DraftMedia ) {
+    update(( d ) => ({ media: d.media.filter(( x ) => x.path !== m.path ) }));
     removeFromStorage([m.path]).catch(() => {
       /* 刪不掉只是留一個沒用到的檔案，不影響下單 */
     });
   }
 
-  function removePending(p: Pending) {
+  function removePending( p: Pending ) {
     p.abort?.();
-    setPending((list) => list.filter((x) => x.id !== p.id));
+    setPending(( list ) => list.filter(( x ) => x.id !== p.id ));
   }
 
   // 步驟 1 沒完成就回去（例如直接開這頁的網址）
@@ -159,54 +159,54 @@ export default function StepMedia() {
       </p>
 
       <div className="pick-row">
-        <label className={`btn ${count('image') >= MAX_IMAGES ? 'disabled' : ''}`}>
-          📷 照片（{count('image')}/{MAX_IMAGES}）
-          <input type="file" accept="image/*" multiple hidden onChange={onPick} disabled={count('image') >= MAX_IMAGES} />
+        <label className={`btn ${count( 'image' ) >= MAX_IMAGES ? 'disabled' : ''}`}>
+          📷 照片（{count( 'image' )}/{MAX_IMAGES}）
+          <input type="file" accept="image/*" multiple hidden onChange={onPick} disabled={count( 'image' ) >= MAX_IMAGES} />
         </label>
-        <label className={`btn ${count('video') >= MAX_VIDEOS ? 'disabled' : ''}`}>
-          🎥 影片（{count('video')}/{MAX_VIDEOS}）
-          <input type="file" accept="video/*" hidden onChange={onPick} disabled={count('video') >= MAX_VIDEOS} />
+        <label className={`btn ${count( 'video' ) >= MAX_VIDEOS ? 'disabled' : ''}`}>
+          🎥 影片（{count( 'video' )}/{MAX_VIDEOS}）
+          <input type="file" accept="video/*" hidden onChange={onPick} disabled={count( 'video' ) >= MAX_VIDEOS} />
         </label>
       </div>
       <p className="muted small">可拍攝或從相簿選擇；影片建議 30 秒內，單檔上限 50MB。</p>
 
       {notices.length > 0 && (
         <div className="notice" role="alert">
-          {notices.map((n) => (
+          {notices.map(( n ) => (
             <div key={n}>{n}</div>
           ))}
         </div>
       )}
 
       <div className="media-grid">
-        {media.map((m) => (
+        {media.map(( m ) => (
           <div key={m.path} className="tile">
             <Thumb kind={m.kind} src={previews[m.path]} />
-            <span className="tile-size">{formatSize(m.size)}</span>
-            <button type="button" className="tile-remove" aria-label="刪除" onClick={() => removeDone(m)}>
+            <span className="tile-size">{formatSize( m.size )}</span>
+            <button type="button" className="tile-remove" aria-label="刪除" onClick={() => removeDone( m )}>
               ✕
             </button>
           </div>
         ))}
-        {pending.map((p) => (
+        {pending.map(( p ) => (
           <div key={p.id} className="tile">
             <Thumb kind={p.kind} src={p.preview} />
             {p.error ? (
               <div className="tile-overlay error">
                 <span>{p.error}</span>
-                <button type="button" className="btn small-btn" onClick={() => start(p)}>
+                <button type="button" className="btn small-btn" onClick={() => start( p )}>
                   重試
                 </button>
               </div>
             ) : (
               <div className="tile-overlay">
-                <span>{p.progress > 0 ? `${Math.round(p.progress * 100)}%` : '處理中…'}</span>
+                <span>{p.progress > 0 ? `${Math.round( p.progress * 100 )}%` : '處理中…'}</span>
                 <div className="bar">
-                  <span style={{ width: `${Math.round(p.progress * 100)}%` }} />
+                  <span style={{ width: `${Math.round( p.progress * 100 )}%` }} />
                 </div>
               </div>
             )}
-            <button type="button" className="tile-remove" aria-label="取消" onClick={() => removePending(p)}>
+            <button type="button" className="tile-remove" aria-label="取消" onClick={() => removePending( p )}>
               ✕
             </button>
           </div>
@@ -220,7 +220,7 @@ export default function StepMedia() {
           type="button"
           className="btn primary block"
           disabled={uploading || media.length === 0}
-          onClick={() => navigate('/order/new/slot')}
+          onClick={() => navigate( '/order/new/slot' )}
         >
           {uploading ? '上傳中，請稍候…' : media.length === 0 ? '請至少上傳 1 張照片或影片' : '下一步：選擇時段'}
         </button>

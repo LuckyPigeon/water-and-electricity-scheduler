@@ -10,7 +10,7 @@ import { useDraft, type Building, type DraftGeo, type HouseAge } from '../../ord
 const CITY = '台中市';
 const BUILDINGS = ['公寓', '電梯大樓', '透天', '鐵皮屋'] as const;
 const AGES = ['10年內', '10～30年', '30年以上', '不確定'] as const;
-const toOptions = <T extends string>(xs: readonly T[]) => xs.map((x) => ({ value: x, label: x }));
+const toOptions = <T extends string>( xs: readonly T[]) => xs.map(( x ) => ({ value: x, label: x }));
 
 type Errors = Partial<Record<'category' | 'district' | 'address' | 'building' | 'elevator' | 'floor', string>>;
 
@@ -20,35 +20,35 @@ export default function StepInfo() {
   const categories = useCategories();
   const areas = useServiceAreas();
   const [errors, setErrors] = useState<Errors>({});
-  const [locating, setLocating] = useState(false);
+  const [locating, setLocating] = useState( false );
   const [geoError, setGeoError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState( false );
 
   const { property } = draft;
-  const activeDistricts = areas.data?.map((a) => a.district) ?? [];
+  const activeDistricts = areas.data?.map(( a ) => a.district ) ?? [];
 
   // ---------- 地址 ----------
-  function changeAddress(address: string) {
+  function changeAddress( address: string ) {
     const g = draft.geo;
     // GPS 帶入後只是在後面補「5樓」之類，座標照用；其他修改都要重新定位
-    const keepGps = g?.source === 'gps' && address.startsWith(g.address);
+    const keepGps = g?.source === 'gps' && address.startsWith( g.address );
     update({ address, geo: keepGps ? g : undefined });
-    setGeoError(undefined);
+    setGeoError( undefined );
   }
 
-  function changeDistrict(district: string | undefined) {
+  function changeDistrict( district: string | undefined ) {
     update({ district, geo: draft.geo?.district === district ? draft.geo : undefined });
-    setErrors((e) => ({ ...e, district: undefined }));
+    setErrors(( e ) => ({ ...e, district: undefined }));
   }
 
   async function useMyLocation() {
-    setLocating(true);
-    setGeoError(undefined);
+    setLocating( true );
+    setGeoError( undefined );
     try {
       const pos = await getCurrentPosition();
-      const r = await reverseGeocode(pos.lat, pos.lng);
-      if ( r.city !== CITY || !activeDistricts.includes(r.district) ) {
-        throw new Error(`目前位置在${r.city}${r.district}，不在服務範圍內`);
+      const r = await reverseGeocode( pos.lat, pos.lng );
+      if ( r.city !== CITY || !activeDistricts.includes( r.district )) {
+        throw new Error( `目前位置在${r.city}${r.district}，不在服務範圍內` );
       }
       const geo: DraftGeo = {
         lat: pos.lat, // 用手機 GPS 的座標，比反查結果準
@@ -61,16 +61,16 @@ export default function StepInfo() {
         district: r.district,
       };
       update({ district: r.district, address: r.street, geo });
-      setErrors((e) => ({ ...e, district: undefined, address: undefined }));
+      setErrors(( e ) => ({ ...e, district: undefined, address: undefined }));
     } catch ( e ) {
-      setGeoError(e instanceof Error ? e.message : String(e));
+      setGeoError( e instanceof Error ? e.message : String( e ));
     } finally {
-      setLocating(false);
+      setLocating( false );
     }
   }
 
   // ---------- 房屋資訊 ----------
-  function changeBuilding(building: Building | undefined) {
+  function changeBuilding( building: Building | undefined ) {
     // 電梯大樓預設有電梯、透天預設沒有；案主仍可改
     let elevator = property.elevator;
     if ( elevator === undefined && building === '電梯大樓' ) {
@@ -80,7 +80,7 @@ export default function StepInfo() {
       elevator = false;
     }
     update({ property: { ...property, building, elevator } });
-    setErrors((e) => ({ ...e, building: undefined, elevator: undefined }));
+    setErrors(( e ) => ({ ...e, building: undefined, elevator: undefined }));
   }
 
   // ---------- 下一步 ----------
@@ -92,7 +92,7 @@ export default function StepInfo() {
     if ( !draft.district ) {
       errs.district = '請選擇行政區';
     }
-    if ( !draft.address.trim() ) {
+    if ( !draft.address.trim()) {
       errs.address = '請輸入地址';
     }
     if ( !property.building ) {
@@ -102,23 +102,23 @@ export default function StepInfo() {
       errs.elevator = '請選擇有無電梯';
     }
     const floor = property.floor;
-    if ( floor === undefined || !Number.isInteger(floor) || floor === 0 || floor < -5 || floor > 99 ) {
+    if ( floor === undefined || !Number.isInteger( floor ) || floor === 0 || floor < -5 || floor > 99 ) {
       errs.floor = '請輸入施工位置樓層（地下室填 -1）';
     }
-    setErrors(errs);
-    if ( Object.keys(errs).length > 0 ) {
-      document.querySelector('.field-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setErrors( errs );
+    if ( Object.keys( errs ).length > 0 ) {
+      document.querySelector( '.field-error' )?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
     if ( !draft.geo ) {
-      setSubmitting(true);
-      setGeoError(undefined);
+      setSubmitting( true );
+      setGeoError( undefined );
       try {
         const address = draft.address.trim();
-        const r = await geocodeAddress(`${CITY}${draft.district}${address}`);
+        const r = await geocodeAddress( `${CITY}${draft.district}${address}` );
         if ( r.city !== CITY || r.district !== draft.district ) {
-          throw new Error(`這個地址在${r.city}${r.district}，請確認行政區與地址是否正確`);
+          throw new Error( `這個地址在${r.city}${r.district}，請確認行政區與地址是否正確` );
         }
         update({
           geo: {
@@ -137,13 +137,13 @@ export default function StepInfo() {
           return;
         }
       } catch ( e ) {
-        setGeoError(e instanceof Error ? e.message : String(e));
+        setGeoError( e instanceof Error ? e.message : String( e ));
         return;
       } finally {
-        setSubmitting(false);
+        setSubmitting( false );
       }
     }
-    navigate('/order/new/media');
+    navigate( '/order/new/media' );
   }
 
   const loadError = categories.error ?? areas.error;
@@ -162,11 +162,11 @@ export default function StepInfo() {
         <label>修繕項目</label>
         <Chips
           columns={2}
-          options={categories.data.map((c) => ({ value: c.code, label: c.name }))}
+          options={categories.data.map(( c ) => ({ value: c.code, label: c.name }))}
           value={draft.category}
-          onChange={(category) => {
+          onChange={( category ) => {
             update({ category });
-            setErrors((e) => ({ ...e, category: undefined }));
+            setErrors(( e ) => ({ ...e, category: undefined }));
           }}
         />
         {errors.category && <p className="field-error">{errors.category}</p>}
@@ -176,7 +176,7 @@ export default function StepInfo() {
           maxLength={200}
           placeholder="簡單描述問題（選填），例：廚房水龍頭關不緊一直滴水"
           value={draft.description ?? ''}
-          onChange={(e) => update({ description: e.target.value })}
+          onChange={( e ) => update({ description: e.target.value })}
         />
       </section>
 
@@ -186,7 +186,7 @@ export default function StepInfo() {
           {locating ? '定位中…' : '📍 使用目前位置（人在現場時）'}
         </button>
         <p className="muted small">或手動選擇行政區並輸入地址（目前服務台中市以下行政區）</p>
-        <Chips columns={4} options={toOptions(activeDistricts)} value={draft.district} onChange={changeDistrict} />
+        <Chips columns={4} options={toOptions( activeDistricts )} value={draft.district} onChange={changeDistrict} />
         {errors.district && <p className="field-error">{errors.district}</p>}
         <div className="address-row">
           <span className="prefix">{CITY}{draft.district ?? ''}</span>
@@ -195,9 +195,9 @@ export default function StepInfo() {
             placeholder="例：台灣大道三段99號5樓"
             value={draft.address}
             autoComplete="street-address"
-            onChange={(e) => {
-              changeAddress(e.target.value);
-              setErrors((er) => ({ ...er, address: undefined }));
+            onChange={( e ) => {
+              changeAddress( e.target.value );
+              setErrors(( er ) => ({ ...er, address: undefined }));
             }}
           />
         </div>
@@ -219,7 +219,7 @@ export default function StepInfo() {
 
       <section className="field">
         <label>建物類型</label>
-        <Chips columns={4} options={toOptions(BUILDINGS)} value={property.building} onChange={changeBuilding} />
+        <Chips columns={4} options={toOptions( BUILDINGS )} value={property.building} onChange={changeBuilding} />
         {errors.building && <p className="field-error">{errors.building}</p>}
       </section>
 
@@ -230,9 +230,9 @@ export default function StepInfo() {
             columns={2}
             options={[{ value: 'yes', label: '有' }, { value: 'no', label: '無' }]}
             value={property.elevator === undefined ? undefined : property.elevator ? 'yes' : 'no'}
-            onChange={(v) => {
+            onChange={( v ) => {
               update({ property: { ...property, elevator: v === undefined ? undefined : v === 'yes' } });
-              setErrors((e) => ({ ...e, elevator: undefined }));
+              setErrors(( e ) => ({ ...e, elevator: undefined }));
             }}
           />
           {errors.elevator && <p className="field-error">{errors.elevator}</p>}
@@ -249,10 +249,10 @@ export default function StepInfo() {
               max={99}
               placeholder="例：5"
               value={property.floor ?? ''}
-              onChange={(e) => {
-                const v = e.target.value === '' ? undefined : Number(e.target.value);
+              onChange={( e ) => {
+                const v = e.target.value === '' ? undefined : Number( e.target.value );
                 update({ property: { ...property, floor: v } });
-                setErrors((er) => ({ ...er, floor: undefined }));
+                setErrors(( er ) => ({ ...er, floor: undefined }));
               }}
             />
             <span>樓</span>
@@ -266,9 +266,9 @@ export default function StepInfo() {
         <Chips<HouseAge>
           columns={4}
           allowClear
-          options={toOptions(AGES)}
+          options={toOptions( AGES )}
           value={property.age}
-          onChange={(age) => update({ property: { ...property, age } })}
+          onChange={( age ) => update({ property: { ...property, age } })}
         />
       </section>
 

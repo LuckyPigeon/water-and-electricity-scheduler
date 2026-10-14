@@ -29,23 +29,23 @@ export default function Reschedule() {
   const [order, setOrder] = useState<Order | null>();
   const [lastDate, setLastDate] = useState<string>();
   const [slot, setSlot] = useState<PickedSlot>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState( false );
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<'rescheduled' | 'withdrawn'>();
-  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState( false );
 
   useEffect(() => {
     Promise.all([
-      supabase.from('orders')
-        .select('id, category, district, lat, lng, slot_start, slot_end, status, needs_reschedule_at')
-        .eq('id', id!).maybeSingle(),
-      supabase.rpc('preauth_last_date', { p_order_id: id }),
+      supabase.from( 'orders' )
+        .select( 'id, category, district, lat, lng, slot_start, slot_end, status, needs_reschedule_at' )
+        .eq( 'id', id! ).maybeSingle(),
+      supabase.rpc( 'preauth_last_date', { p_order_id: id }),
     ]).then(([o, d]) => {
       if ( o.error && o.error.code !== '22P02' ) {
-        return setError('載入失敗，請稍後再試');
+        return setError( '載入失敗，請稍後再試' );
       }
-      setOrder((o.data as Order) ?? null);
-      setLastDate((d.data as string) ?? undefined);
+      setOrder(( o.data as Order ) ?? null );
+      setLastDate(( d.data as string ) ?? undefined );
     });
   }, [id]);
 
@@ -71,7 +71,7 @@ export default function Reschedule() {
         <h1 className="center-text">{done === 'rescheduled' ? '已改時段' : '已取消預約'}</h1>
         <p className="center-text muted">
           {done === 'rescheduled'
-            ? `新時段：${slot ? slotText(slot.start, slot.end) : ''}。系統正在重新為您媒合師傅，師傅接單後會用 LINE 通知您。`
+            ? `新時段：${slot ? slotText( slot.start, slot.end ) : ''}。系統正在重新為您媒合師傅，師傅接單後會用 LINE 通知您。`
             : '不收任何費用，預授權已解除（額度釋放時間依發卡銀行而定）。'}
         </p>
         <Link className="btn primary block" to={`/orders/${order.id}`}>查看訂單</Link>
@@ -91,41 +91,41 @@ export default function Reschedule() {
     );
   }
 
-  const orig = taipeiParts(order.slot_start);
+  const orig = taipeiParts( order.slot_start );
 
   async function reschedule() {
     if ( !slot ) {
       return;
     }
-    setBusy(true);
-    setError(undefined);
-    const { error: e } = await supabase.rpc('customer_reschedule', {
+    setBusy( true );
+    setError( undefined );
+    const { error: e } = await supabase.rpc( 'customer_reschedule', {
       p_order_id: order!.id, p_slot_start: slot.start, p_slot_end: slot.end,
     });
-    setBusy(false);
+    setBusy( false );
     if ( e ) {
-      return setError(e.code === '23514' ? e.message : '改時段失敗：' + e.message);
+      return setError( e.code === '23514' ? e.message : '改時段失敗：' + e.message );
     }
-    void kickDispatch(order!.id);
-    setDone('rescheduled');
+    void kickDispatch( order!.id );
+    setDone( 'rescheduled' );
   }
 
   async function withdraw() {
-    setBusy(true);
-    setError(undefined);
-    const { error: e } = await supabase.rpc('customer_withdraw', { p_order_id: order!.id });
-    setBusy(false);
+    setBusy( true );
+    setError( undefined );
+    const { error: e } = await supabase.rpc( 'customer_withdraw', { p_order_id: order!.id });
+    setBusy( false );
     if ( e ) {
-      return setError(e.code === '23514' ? e.message : '取消失敗：' + e.message);
+      return setError( e.code === '23514' ? e.message : '取消失敗：' + e.message );
     }
-    setDone('withdrawn');
+    setDone( 'withdrawn' );
   }
 
   return (
     <div className="page with-footer">
       <h1>改時段或取消</h1>
       <div className="geo-warn">
-        您選的 <strong>{slotText(order.slot_start, order.slot_end)}</strong> 目前沒有師傅排得進去。
+        您選的 <strong>{slotText( order.slot_start, order.slot_end )}</strong> 目前沒有師傅排得進去。
         請改選其他時段，或取消預約（不收任何費用）。若在原時段開始前沒有回覆，系統會自動取消並解除預授權。
       </div>
 
@@ -135,15 +135,15 @@ export default function Reschedule() {
         lat={order.lat}
         lng={order.lng}
         value={slot}
-        onChange={(s) => {
-          setSlot(s);
-          setError(undefined);
+        onChange={( s ) => {
+          setSlot( s );
+          setError( undefined );
         }}
         lastDate={lastDate}
-        exclude={{ date: orig.date, code: SLOT_CODE[orig.time.slice(0, 2)] ?? '' }}
+        exclude={{ date: orig.date, code: SLOT_CODE[orig.time.slice( 0, 2 )] ?? '' }}
       />
       {lastDate && (
-        <p className="muted small">預授權有效期限內才能改（{Number(lastDate.slice(5, 7))}/{Number(lastDate.slice(8))} 以前），沿用原本的預授權。</p>
+        <p className="muted small">預授權有效期限內才能改（{Number( lastDate.slice( 5, 7 ))}/{Number( lastDate.slice( 8 ))} 以前），沿用原本的預授權。</p>
       )}
 
       {error && <p className="field-error">{error}</p>}
@@ -153,12 +153,12 @@ export default function Reschedule() {
           <div className="card">
             <p style={{ marginTop: 0 }}>確定要取消這筆預約嗎？不收任何費用，預授權會立即解除。</p>
             <div className="pick-row">
-              <button type="button" className="btn" onClick={() => setConfirmWithdraw(false)} disabled={busy}>不要</button>
+              <button type="button" className="btn" onClick={() => setConfirmWithdraw( false )} disabled={busy}>不要</button>
               <button type="button" className="btn danger" onClick={withdraw} disabled={busy}>確定取消</button>
             </div>
           </div>
         ) : (
-          <button type="button" className="btn block danger-outline" onClick={() => setConfirmWithdraw(true)}>
+          <button type="button" className="btn block danger-outline" onClick={() => setConfirmWithdraw( true )}>
             不改了，取消預約（不收費）
           </button>
         )}
@@ -166,7 +166,7 @@ export default function Reschedule() {
 
       <footer className="footer-bar">
         <button type="button" className="btn primary block" onClick={reschedule} disabled={busy || !slot}>
-          {busy ? '處理中…' : slot ? `改到 ${slotText(slot.start, slot.end)}` : '請選擇新時段'}
+          {busy ? '處理中…' : slot ? `改到 ${slotText( slot.start, slot.end )}` : '請選擇新時段'}
         </button>
       </footer>
     </div>

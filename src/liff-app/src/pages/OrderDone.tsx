@@ -43,15 +43,15 @@ export default function OrderDone() {
   // undefined：載入中；null：查無此單；物件：查到
   const [order, setOrder] = useState<OrderRow | null>();
   // 網路斷線或伺服器錯誤，和「查無此單」分開，避免案主以為訂單不見了
-  const [loadError, setLoadError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [loadError, setLoadError] = useState( false );
+  const [reloadKey, setReloadKey] = useState( 0 );
 
   useEffect(() => {
     let cancelled = false;
     supabase
-      .from('orders')
-      .select('id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at')
-      .eq('id', id!)
+      .from( 'orders' )
+      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at' )
+      .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
         if ( cancelled ) {
@@ -59,13 +59,13 @@ export default function OrderDone() {
         }
         // 22P02：網址裡的編號不是合法 uuid，當作查無此單
         if ( error && error.code !== '22P02' ) {
-          setLoadError(true);
+          setLoadError( true );
           return;
         }
-        setOrder((data as OrderRow) ?? null);
+        setOrder(( data as OrderRow ) ?? null );
       }, () => {
         if ( !cancelled ) {
-          setLoadError(true);
+          setLoadError( true );
         }
       });
     return () => {
@@ -74,9 +74,9 @@ export default function OrderDone() {
   }, [id, reloadKey]);
 
   const retry = () => {
-    setLoadError(false);
-    setOrder(undefined);
-    setReloadKey((k) => k + 1);
+    setLoadError( false );
+    setOrder( undefined );
+    setReloadKey(( k ) => k + 1 );
   };
 
   if ( loadError ) {
@@ -119,7 +119,7 @@ export default function OrderDone() {
       <section className="summary">
         <div className="summary-row">
           <span className="muted">預約時段</span>
-          <span className="strong">{slotText(order.slot_start, order.slot_end)}</span>
+          <span className="strong">{slotText( order.slot_start, order.slot_end )}</span>
         </div>
         <div className="summary-row">
           <span className="muted">地址</span>
@@ -131,7 +131,7 @@ export default function OrderDone() {
         </div>
         <div className="summary-row">
           <span className="muted">訂單編號</span>
-          <span className="small">{order.id.slice(0, 8).toUpperCase()}</span>
+          <span className="small">{order.id.slice( 0, 8 ).toUpperCase()}</span>
         </div>
       </section>
 

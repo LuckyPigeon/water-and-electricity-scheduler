@@ -19,40 +19,40 @@ interface Row {
 export default function MasterHome() {
   const { me } = useAuth();
   const categories = useCategories();
-  const [offers, setOffers] = useState<(Row & { deadline_at: string | null })[]>();
+  const [offers, setOffers] = useState<( Row & { deadline_at: string | null })[]>();
   const [accepted, setAccepted] = useState<Row[]>();
   const [hasProfile, setHasProfile] = useState<boolean>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     const cols = 'id, category, district, slot_start, slot_end, status, master_cancelled_at';
-    (async () => {
+    ( async () => {
       const [p, o, a] = await Promise.all([
-        supabase.from('master_profiles').select('user_id').eq('user_id', me.id).maybeSingle(),
-        supabase.from('dispatch_offers').select('order_id, deadline_at').eq('master_id', me.id).eq('response', 'pending'),
-        supabase.from('orders').select(cols).eq('assigned_master_id', me.id).in('status', ['accepted', 'scheduled'])
-          .gte('slot_end', new Date().toISOString()).order('slot_start'),
+        supabase.from( 'master_profiles' ).select( 'user_id' ).eq( 'user_id', me.id ).maybeSingle(),
+        supabase.from( 'dispatch_offers' ).select( 'order_id, deadline_at' ).eq( 'master_id', me.id ).eq( 'response', 'pending' ),
+        supabase.from( 'orders' ).select( cols ).eq( 'assigned_master_id', me.id ).in( 'status', ['accepted', 'scheduled'])
+          .gte( 'slot_end', new Date().toISOString()).order( 'slot_start' ),
       ]);
       if ( p.error || o.error || a.error ) {
-        throw new Error((p.error ?? o.error ?? a.error)!.message);
+        throw new Error(( p.error ?? o.error ?? a.error )!.message );
       }
-      setHasProfile(Boolean(p.data));
-      setAccepted(a.data as Row[]);
-      const ids = (o.data ?? []).map((x) => x.order_id);
+      setHasProfile( Boolean( p.data ));
+      setAccepted( a.data as Row[]);
+      const ids = ( o.data ?? []).map(( x ) => x.order_id );
       if ( !ids.length ) {
         return setOffers([]);
       }
-      const { data, error: e } = await supabase.from('orders').select(cols).in('id', ids).eq('status', 'dispatched')
-        .eq('assigned_master_id', me.id).order('slot_start');
+      const { data, error: e } = await supabase.from( 'orders' ).select( cols ).in( 'id', ids ).eq( 'status', 'dispatched' )
+        .eq( 'assigned_master_id', me.id ).order( 'slot_start' );
       if ( e ) {
-        throw new Error(e.message);
+        throw new Error( e.message );
       }
-      const deadlineOf = (id: string) => o.data!.find((x) => x.order_id === id)?.deadline_at ?? null;
-      setOffers((data as Row[]).map((r) => ({ ...r, deadline_at: deadlineOf(r.id) })));
-    })().catch((e: Error) => setError(e.message));
+      const deadlineOf = ( id: string ) => o.data!.find(( x ) => x.order_id === id )?.deadline_at ?? null;
+      setOffers(( data as Row[]).map(( r ) => ({ ...r, deadline_at: deadlineOf( r.id ) })));
+    })().catch(( e: Error ) => setError( e.message ));
   }, [me.id]);
 
-  const catName = (code: string) => categories.data?.find((c) => c.code === code)?.name ?? code;
+  const catName = ( code: string ) => categories.data?.find(( c ) => c.code === code )?.name ?? code;
 
   if ( me.role !== 'master' && me.role !== 'admin' ) {
     return (
@@ -81,13 +81,13 @@ export default function MasterHome() {
       {!offers && <p className="muted">載入中…</p>}
       {offers?.length === 0 && <p className="muted">目前沒有待回覆的派單。</p>}
       <ul className="list">
-        {offers?.map((o) => (
+        {offers?.map(( o ) => (
           <li key={o.id}>
             <Link className="list-item link" to={`/offers/${o.id}`}>
               <div>
-                <strong>{catName(o.category)}｜{o.district}</strong>
-                <div className="small">{slotText(o.slot_start, o.slot_end)}</div>
-                {o.deadline_at && <div className="small warn-text">請在 {shortTime(o.deadline_at)} 前回覆</div>}
+                <strong>{catName( o.category )}｜{o.district}</strong>
+                <div className="small">{slotText( o.slot_start, o.slot_end )}</div>
+                {o.deadline_at && <div className="small warn-text">請在 {shortTime( o.deadline_at )} 前回覆</div>}
               </div>
               <span aria-hidden>›</span>
             </Link>
@@ -99,12 +99,12 @@ export default function MasterHome() {
       {!accepted && <p className="muted">載入中…</p>}
       {accepted?.length === 0 && <p className="muted">目前沒有已接的單。</p>}
       <ul className="list">
-        {accepted?.map((o) => (
+        {accepted?.map(( o ) => (
           <li key={o.id}>
             <Link className="list-item link" to={`/offers/${o.id}`}>
               <div>
-                <strong>{catName(o.category)}｜{o.district}</strong>
-                <div className="small">{slotText(o.slot_start, o.slot_end)}</div>
+                <strong>{catName( o.category )}｜{o.district}</strong>
+                <div className="small">{slotText( o.slot_start, o.slot_end )}</div>
                 {o.master_cancelled_at && <div className="small warn-text">已回報無法前往</div>}
               </div>
               <span aria-hidden>›</span>

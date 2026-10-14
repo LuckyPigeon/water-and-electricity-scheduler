@@ -2,15 +2,15 @@
 interface Props<T extends string> {
   options: readonly { value: T; label: string }[];
   value: T | undefined;
-  onChange: (v: T | undefined) => void;
+  onChange: ( v: T | undefined ) => void;
   allowClear?: boolean;
   columns?: number;
 }
 
-export default function Chips<T extends string>({ options, value, onChange, allowClear, columns }: Props<T>) {
+export default function Chips<T extends string>({ options, value, onChange, allowClear, columns }: Props<T> ) {
   return (
     <div className="chips" style={columns ? { gridTemplateColumns: `repeat(${columns}, 1fr)` } : undefined}>
-      {options.map((o) => {
+      {options.map(( o ) => {
         const selected = o.value === value;
         return (
           <button
@@ -18,7 +18,7 @@ export default function Chips<T extends string>({ options, value, onChange, allo
             type="button"
             className={selected ? 'chip selected' : 'chip'}
             aria-pressed={selected}
-            onClick={() => onChange(selected && allowClear ? undefined : o.value)}
+            onClick={() => onChange( selected && allowClear ? undefined : o.value )}
           >
             {o.label}
           </button>

@@ -4,7 +4,6 @@ import js from '@eslint/js';
 import stylistic from '@stylistic/eslint-plugin';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import controlParenSpacing from './eslint-rules/control-paren-spacing.js';
 
 export default tseslint.config(
   { ignores: [ 'dist', 'node_modules' ] },
@@ -18,7 +17,6 @@ export default tseslint.config(
     },
     plugins: {
       '@stylistic': stylistic,
-      local: { rules: { 'control-paren-spacing': controlParenSpacing } },
     },
     rules: {
       curly: [ 'error', 'all' ],
@@ -26,7 +24,9 @@ export default tseslint.config(
       '@stylistic/keyword-spacing': 'error',
       '@stylistic/indent': [ 'error', 2 ],
       '@stylistic/no-trailing-spaces': 'error',
-      'local/control-paren-spacing': 'error',
+      // 括號內側一律留空格：if ( x ) {、foo( x )、( a ) => …
+      // 例外：緊鄰另一個括號時不加，例如 foo(() => …)、foo({ a })、foo([ 1 ])、)})；空括號 foo() 不加
+      '@stylistic/space-in-parens': [ 'error', 'always', { exceptions: [ '{}', '[]', '()', 'empty' ] } ],
       // 以下四項依現有程式碼選擇改動最少的寫法
       '@stylistic/quotes': [ 'error', 'single', { avoidEscape: true } ],   // 單引號（現有 0 處要改）
       '@stylistic/jsx-quotes': [ 'error', 'prefer-double' ],               // JSX 屬性用雙引號（現有 0 處要改）

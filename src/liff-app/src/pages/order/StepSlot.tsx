@@ -13,11 +13,11 @@ import { useDraft } from '../../order/draft';
 export default function StepSlot() {
   const navigate = useNavigate();
   const { draft, update } = useDraft();
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState( false );
   const [error, setError] = useState<string>();
   // 草稿裡的日期已經過了可預約範圍（例如隔天才回來繼續填）→ 當作沒選
   const [slot, setSlot] = useState<PickedSlot | undefined>(() =>
-    draft.slot && bookableDates().dates.some((d) => d.date === draft.slot!.date) ? draft.slot : undefined,
+    draft.slot && bookableDates().dates.some(( d ) => d.date === draft.slot!.date ) ? draft.slot : undefined,
   );
 
   // 前面步驟沒完成就回去
@@ -30,28 +30,28 @@ export default function StepSlot() {
 
   async function next() {
     if ( !slot ) {
-      setError('請選擇日期與時段');
+      setError( '請選擇日期與時段' );
       return;
     }
-    setChecking(true);
-    setError(undefined);
+    setChecking( true );
+    setError( undefined );
     // 資料庫最後把關：服務區域、時段、19:00 截止、7 天內
-    const { data, error: rpcError } = await supabase.rpc('check_booking', {
+    const { data, error: rpcError } = await supabase.rpc( 'check_booking', {
       p_district: draft.district,
       p_slot_start: slot.start,
       p_slot_end: slot.end,
     });
-    setChecking(false);
+    setChecking( false );
     if ( rpcError ) {
-      setError('時段檢查失敗，請稍後再試');
+      setError( '時段檢查失敗，請稍後再試' );
       return;
     }
     if ( data ) {
-      setError(data as string); // 例：每晚 19:00 後不開放隔天時段，請改選後天以後
+      setError( data as string ); // 例：每晚 19:00 後不開放隔天時段，請改選後天以後
       return;
     }
     update({ slot });
-    navigate('/order/new/confirm');
+    navigate( '/order/new/confirm' );
   }
 
   return (
@@ -70,9 +70,9 @@ export default function StepSlot() {
         lat={draft.geo.lat}
         lng={draft.geo.lng}
         value={slot}
-        onChange={(s) => {
-          setSlot(s);
-          setError(undefined);
+        onChange={( s ) => {
+          setSlot( s );
+          setError( undefined );
         }}
       />
 

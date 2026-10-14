@@ -13,22 +13,22 @@ export interface TaipeiNow {
   hour: number;
 }
 
-export function taipeiNow(at = new Date()): TaipeiNow {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+export function taipeiNow( at = new Date()): TaipeiNow {
+  const parts = new Intl.DateTimeFormat( 'en-CA', {
     timeZone: 'Asia/Taipei',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     hourCycle: 'h23',
-  }).formatToParts(at);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) };
+  }).formatToParts( at );
+  const get = ( t: string ) => parts.find(( p ) => p.type === t )?.value ?? '';
+  return { date: `${get( 'year' )}-${get( 'month' )}-${get( 'day' )}`, hour: Number( get( 'hour' )) };
 }
 
-export function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+export function addDays( date: string, days: number ): string {
+  const [y, m, d] = date.split( '-' ).map( Number );
+  return new Date( Date.UTC( y, m - 1, d + days )).toISOString().slice( 0, 10 );
 }
 
 export interface BookableDate {
@@ -38,17 +38,17 @@ export interface BookableDate {
   relative?: string; // 明天、後天
 }
 
-export function bookableDates(now = taipeiNow()): { dates: BookableDate[]; tomorrowClosed: boolean } {
+export function bookableDates( now = taipeiNow()): { dates: BookableDate[]; tomorrowClosed: boolean } {
   const tomorrowClosed = now.hour >= BOOKING_CUTOFF_HOUR;
   const first = tomorrowClosed ? 2 : 1;
   const dates: BookableDate[] = [];
   for ( let i = first; i <= MAX_DAYS; i++ ) {
-    const date = addDays(now.date, i);
-    const [y, m, d] = date.split('-').map(Number);
+    const date = addDays( now.date, i );
+    const [y, m, d] = date.split( '-' ).map( Number );
     dates.push({
       date,
       md: `${m}/${d}`,
-      weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
+      weekday: WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()],
       relative: i === 1 ? '明天' : i === 2 ? '後天' : undefined,
     });
   }
@@ -56,15 +56,15 @@ export function bookableDates(now = taipeiNow()): { dates: BookableDate[]; tomor
 }
 
 // '09:00:00' → '09:00'
-export const hhmm = (t: string) => t.slice(0, 5);
+export const hhmm = ( t: string ) => t.slice( 0, 5 );
 
 // 台北時間的 timestamptz 字串，例：2026-10-10T13:00:00+08:00
-export const taipeiIso = (date: string, time: string) => `${date}T${hhmm(time)}:00+08:00`;
+export const taipeiIso = ( date: string, time: string ) => `${date}T${hhmm( time )}:00+08:00`;
 
 // 10/11（日）下午 13:00–17:00
-export function formatSlot(slot: { start: string; end: string; name: string }): string {
-  const date = slot.start.slice(0, 10);
-  const [y, m, d] = date.split('-').map(Number);
-  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `${m}/${d}（${wd}）${slot.name} ${slot.start.slice(11, 16)}–${slot.end.slice(11, 16)}`;
+export function formatSlot( slot: { start: string; end: string; name: string }): string {
+  const date = slot.start.slice( 0, 10 );
+  const [y, m, d] = date.split( '-' ).map( Number );
+  const wd = WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()];
+  return `${m}/${d}（${wd}）${slot.name} ${slot.start.slice( 11, 16 )}–${slot.end.slice( 11, 16 )}`;
 }

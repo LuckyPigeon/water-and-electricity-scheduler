@@ -7,10 +7,10 @@ export const PREAUTH_AMOUNT = 300;
 export const PLATFORM_FEE = 0; // 封測與 MVP 免平台費
 export const IS_MOCK = true;
 
-export async function authorize(orderId: string): Promise<string> {
-  const { data, error } = await supabase.rpc('mock_authorize', { p_order_id: orderId });
+export async function authorize( orderId: string ): Promise<string> {
+  const { data, error } = await supabase.rpc( 'mock_authorize', { p_order_id: orderId });
   if ( error ) {
-    throw new Error('預授權失敗：' + error.message);
+    throw new Error( '預授權失敗：' + error.message );
   }
   return data as string;
 }

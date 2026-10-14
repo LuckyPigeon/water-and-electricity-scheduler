@@ -9,7 +9,7 @@ type AuthState =
 
 type ReadyAuth = Extract<AuthState, { status: 'ready' }>;
 
-const AuthContext = createContext<ReadyAuth | null>(null);
+const AuthContext = createContext<ReadyAuth | null>( null );
 
 // 登入完成才渲染 children，頁面裡可以直接假設已登入
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -18,15 +18,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     login()
-      .then((r) => {
+      .then(( r ) => {
         if ( cancelled || r.kind === 'redirecting' ) {
           return;
         }
         setState({ status: 'ready', profile: r.profile, me: r.me, isNewUser: r.isNewUser });
       })
-      .catch((e: unknown) => {
+      .catch(( e: unknown ) => {
         if ( !cancelled ) {
-          setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
+          setState({ status: 'error', message: e instanceof Error ? e.message : String( e ) });
         }
       });
     return () => {
@@ -50,9 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export function useAuth(): ReadyAuth {
-  const ctx = useContext(AuthContext);
+  const ctx = useContext( AuthContext );
   if ( !ctx ) {
-    throw new Error('useAuth 必須在 AuthProvider 裡使用');
+    throw new Error( 'useAuth 必須在 AuthProvider 裡使用' );
   }
   return ctx;
 }

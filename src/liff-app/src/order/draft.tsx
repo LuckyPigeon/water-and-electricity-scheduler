@@ -57,16 +57,16 @@ const empty: OrderDraft = { address: '', property: {}, media: [] };
 interface Ctx {
   draft: OrderDraft;
   // 可傳物件，或傳函式（依最新草稿計算，多個上傳同時完成時不會互相覆蓋）
-  update: (patch: Partial<OrderDraft> | ((d: OrderDraft) => Partial<OrderDraft>)) => void;
+  update: ( patch: Partial<OrderDraft> | (( d: OrderDraft ) => Partial<OrderDraft> )) => void;
   reset: () => void;
 }
-const DraftContext = createContext<Ctx | null>(null);
+const DraftContext = createContext<Ctx | null>( null );
 
-function load(key: string): OrderDraft {
+function load( key: string ): OrderDraft {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem( key );
     if ( raw ) {
-      return { ...empty, ...JSON.parse(raw) };
+      return { ...empty, ...JSON.parse( raw ) };
     }
   } catch {
     /* 無痕模式或資料壞掉：用空白草稿 */
@@ -77,11 +77,11 @@ function load(key: string): OrderDraft {
 export function OrderDraftProvider({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const key = `order-draft:${me.id}`; // 換帳號不會看到別人的草稿
-  const [draft, setDraft] = useState<OrderDraft>(() => load(key));
+  const [draft, setDraft] = useState<OrderDraft>(() => load( key ));
 
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify(draft));
+      localStorage.setItem( key, JSON.stringify( draft ));
     } catch {
       /* 存不了就算了，只是少了續填功能 */
     }
@@ -89,16 +89,16 @@ export function OrderDraftProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     draft,
-    update: (patch) => setDraft((d) => ({ ...d, ...(typeof patch === 'function' ? patch(d) : patch) })),
-    reset: () => setDraft(empty),
+    update: ( patch ) => setDraft(( d ) => ({ ...d, ...( typeof patch === 'function' ? patch( d ) : patch ) })),
+    reset: () => setDraft( empty ),
   };
   return <DraftContext.Provider value={value}>{children}</DraftContext.Provider>;
 }
 
 export function useDraft(): Ctx {
-  const ctx = useContext(DraftContext);
+  const ctx = useContext( DraftContext );
   if ( !ctx ) {
-    throw new Error('useDraft 必須在 OrderDraftProvider 裡使用');
+    throw new Error( 'useDraft 必須在 OrderDraftProvider 裡使用' );
   }
   return ctx;
 }

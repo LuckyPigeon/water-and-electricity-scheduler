@@ -14,8 +14,8 @@ export default function StepConfirm() {
   const navigate = useNavigate();
   const { draft, update, reset } = useDraft();
   const categories = useCategories();
-  const [agreed, setAgreed] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [agreed, setAgreed] = useState( false );
+  const [submitting, setSubmitting] = useState( false );
   const [error, setError] = useState<string>();
   const [doneId, setDoneId] = useState<string>();
 
@@ -35,30 +35,30 @@ export default function StepConfirm() {
   }
 
   const { geo, slot, property } = draft;
-  const categoryName = categories.data?.find((c) => c.code === draft.category)?.name ?? draft.category;
-  const photos = draft.media.filter((m) => m.kind === 'image').length;
-  const videos = draft.media.filter((m) => m.kind === 'video').length;
+  const categoryName = categories.data?.find(( c ) => c.code === draft.category )?.name ?? draft.category;
+  const photos = draft.media.filter(( m ) => m.kind === 'image' ).length;
+  const videos = draft.media.filter(( m ) => m.kind === 'video' ).length;
   const propertyText = [
     property.building,
     property.elevator === undefined ? undefined : property.elevator ? '有電梯' : '無電梯',
-    property.floor !== undefined ? (property.floor < 0 ? `地下 ${-property.floor} 樓` : `${property.floor} 樓`) : undefined,
+    property.floor !== undefined ? ( property.floor < 0 ? `地下 ${-property.floor} 樓` : `${property.floor} 樓` ) : undefined,
     property.age ? `屋齡 ${property.age}` : undefined,
   ]
-    .filter(Boolean)
-    .join('・');
+    .filter( Boolean )
+    .join( '・' );
 
   async function submit() {
     if ( !agreed ) {
       return;
     }
-    setSubmitting(true);
-    setError(undefined);
+    setSubmitting( true );
+    setError( undefined );
     try {
       // 1. 建立訂單（重試時沿用已建立的訂單，不重複建單）
       let orderId = draft.orderId;
       if ( !orderId ) {
         const { data, error: insErr } = await supabase
-          .from('orders')
+          .from( 'orders' )
           .insert({
             category: draft.category,
             description: draft.description?.trim() || null,
@@ -68,33 +68,33 @@ export default function StepConfirm() {
             lng: geo!.lng,
             place_id: geo!.placeId || null,
             property_info: property,
-            media_paths: draft.media.map((m) => m.path),
+            media_paths: draft.media.map(( m ) => m.path ),
             slot_start: slot!.start,
             slot_end: slot!.end,
           })
-          .select('id')
+          .select( 'id' )
           .single();
         if ( insErr ) {
           // check_booking 觸發器的錯誤訊息是中文，可直接顯示（例：19:00 後不開放隔天時段）
-          throw new Error(insErr.code === '23514' ? insErr.message : '建立訂單失敗：' + insErr.message);
+          throw new Error( insErr.code === '23514' ? insErr.message : '建立訂單失敗：' + insErr.message );
         }
         orderId = data.id as string;
         update({ orderId });
       }
 
       // 2. 預授權 $300（MVP 模擬）
-      await authorize(orderId);
+      await authorize( orderId );
 
       // 3. 請系統派單（不等結果；失敗時每 5 分鐘的排程會補派）
-      void kickDispatch(orderId);
+      void kickDispatch( orderId );
 
       // 4. 完成：清掉草稿，到完成頁
-      setDoneId(orderId);
+      setDoneId( orderId );
       reset();
     } catch ( e ) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError( e instanceof Error ? e.message : String( e ));
     } finally {
-      setSubmitting(false);
+      setSubmitting( false );
     }
   }
 
@@ -107,11 +107,11 @@ export default function StepConfirm() {
         {draft.description && <Row label="問題描述" value={draft.description} />}
         <Row label="地址" value={geo.formatted} />
         <Row label="房屋" value={propertyText} />
-        <Row label="照片／影片" value={[photos && `照片 ${photos} 張`, videos && `影片 ${videos} 支`].filter(Boolean).join('、')} />
-        <Row label="預約時段" value={formatSlot(slot)} strong />
+        <Row label="照片／影片" value={[photos && `照片 ${photos} 張`, videos && `影片 ${videos} 支`].filter( Boolean ).join( '、' )} />
+        <Row label="預約時段" value={formatSlot( slot )} strong />
         {/* 訂單已建立（只差預授權）時不能再改內容，避免改了卻沒寫進訂單 */}
         {!draft.orderId && (
-          <button type="button" className="link-btn" onClick={() => navigate('/order/new')}>
+          <button type="button" className="link-btn" onClick={() => navigate( '/order/new' )}>
             修改內容
           </button>
         )}
@@ -156,7 +156,7 @@ export default function StepConfirm() {
         </ul>
 
         <label className="agree">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <input type="checkbox" checked={agreed} onChange={( e ) => setAgreed( e.target.checked )} />
           <span>我已閱讀並同意以上規則</span>
         </label>
       </section>

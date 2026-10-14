@@ -58,34 +58,34 @@ export default function AdminDispatch() {
   const categories = useCategories();
   const [orders, setOrders] = useState<Order[]>();
   const [names, setNames] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<Filter>('active');
+  const [filter, setFilter] = useState<Filter>( 'active' );
   const [error, setError] = useState<string>();
   const [ors, setOrs] = useState<string>();
 
-  const load = useCallback(async () => {
-    setError(undefined);
-    const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+  const load = useCallback( async () => {
+    setError( undefined );
+    const since = new Date( Date.now() - 2 * 86400_000 ).toISOString();
     const [o, u] = await Promise.all([
-      supabase.from('orders')
-        .select('id, category, district, slot_start, slot_end, status, created_at, assigned_master_id, ' +
+      supabase.from( 'orders' )
+        .select( 'id, category, district, slot_start, slot_end, status, created_at, assigned_master_id, ' +
           'needs_reschedule_at, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, ' +
           'dispatch_offers(master_id, offered_at, response, responded_at, deadline_at, close_note), ' +
-          'dispatch_trials(master_id, estimated_ok, ors_ok, outcome, duration_used, created_at)')
-        .gte('slot_end', since)
-        .order('slot_start')
-        .limit(200),
-      supabase.from('users').select('id, name'),
+          'dispatch_trials(master_id, estimated_ok, ors_ok, outcome, duration_used, created_at)' )
+        .gte( 'slot_end', since )
+        .order( 'slot_start' )
+        .limit( 200 ),
+      supabase.from( 'users' ).select( 'id, name' ),
     ]);
     if ( o.error || u.error ) {
-      return setError((o.error ?? u.error)!.message);
+      return setError(( o.error ?? u.error )!.message );
     }
-    setOrders(o.data as unknown as Order[]);
-    setNames(Object.fromEntries((u.data ?? []).map((x) => [x.id, x.name ?? x.id.slice(0, 6)])));
+    setOrders( o.data as unknown as Order[]);
+    setNames( Object.fromEntries(( u.data ?? []).map(( x ) => [x.id, x.name ?? x.id.slice( 0, 6 )])));
   }, []);
   // 用 setTimeout 讓第一次載入在 effect 之後才開始（避免在 effect 內同步 setState）
   useEffect(() => {
-    const t = setTimeout(load, 0);
-    return () => clearTimeout(t);
+    const t = setTimeout( load, 0 );
+    return () => clearTimeout( t );
   }, [load]);
 
   if ( me.role !== 'admin' ) {
@@ -97,16 +97,16 @@ export default function AdminDispatch() {
     );
   }
 
-  const catName = (c: string) => categories.data?.find((x) => x.code === c)?.name ?? c;
-  const shown = (orders ?? []).filter((o) => {
+  const catName = ( c: string ) => categories.data?.find(( x ) => x.code === c )?.name ?? c;
+  const shown = ( orders ?? []).filter(( o ) => {
     if ( filter === 'active' ) {
-      return (o.status === 'pending_dispatch' || o.status === 'dispatched') && !o.needs_reschedule_at;
+      return ( o.status === 'pending_dispatch' || o.status === 'dispatched' ) && !o.needs_reschedule_at;
     }
     if ( filter === 'reschedule' ) {
-      return Boolean(o.needs_reschedule_at) || (o.reschedule_count > 0 && o.status !== 'cancelled');
+      return Boolean( o.needs_reschedule_at ) || ( o.reschedule_count > 0 && o.status !== 'cancelled' );
     }
     if ( filter === 'unable' ) {
-      return Boolean(o.master_cancelled_at);
+      return Boolean( o.master_cancelled_at );
     }
     return true;
   });
@@ -118,9 +118,9 @@ export default function AdminDispatch() {
       <p className="muted small">只供查看：逾時改派、排不進改派、通知案主改時段都由系統自動處理（每 5 分鐘檢查一次）。</p>
 
       <div className="chips" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-        {FILTERS.map((f) => (
+        {FILTERS.map(( f ) => (
           <button key={f.key} type="button" className={filter === f.key ? 'chip selected' : 'chip'}
-            onClick={() => setFilter(f.key)}>
+            onClick={() => setFilter( f.key )}>
             {f.label}
           </button>
         ))}
@@ -130,40 +130,40 @@ export default function AdminDispatch() {
       {!orders && <p className="muted">載入中…</p>}
       {orders && shown.length === 0 && <p className="muted">沒有符合的訂單。</p>}
 
-      {shown.map((o) => {
-        const offers = [...o.dispatch_offers].sort((a, b) => a.offered_at.localeCompare(b.offered_at));
-        const pending = offers.find((x) => x.response === 'pending');
+      {shown.map(( o ) => {
+        const offers = [...o.dispatch_offers].sort(( a, b ) => a.offered_at.localeCompare( b.offered_at ));
+        const pending = offers.find(( x ) => x.response === 'pending' );
         return (
           <section key={o.id} className="card admin-order">
             <div className="admin-head">
-              <strong>{catName(o.category)}｜{o.district}</strong>
+              <strong>{catName( o.category )}｜{o.district}</strong>
               <span className={`status-tag s-${o.status}`}>{ORDER_STATUS_LABEL[o.status] ?? o.status}</span>
             </div>
-            <div className="small">{slotText(o.slot_start, o.slot_end)}　#{o.id.slice(0, 8).toUpperCase()}</div>
-            <div className="small muted">下單 {shortTime(o.created_at)}
+            <div className="small">{slotText( o.slot_start, o.slot_end )}　#{o.id.slice( 0, 8 ).toUpperCase()}</div>
+            <div className="small muted">下單 {shortTime( o.created_at )}
               {o.assigned_master_id && `　師傅：${names[o.assigned_master_id] ?? '—'}`}
-              {pending && `　已等 ${minutesSince(pending.offered_at)} 分（期限 ${pending.deadline_at ? shortTime(pending.deadline_at) : '—'}）`}
+              {pending && `　已等 ${minutesSince( pending.offered_at )} 分（期限 ${pending.deadline_at ? shortTime( pending.deadline_at ) : '—'}）`}
             </div>
             {o.needs_reschedule_at && (
-              <div className="notice">所有師傅都排不進，{shortTime(o.needs_reschedule_at)} 已推播案主改時段或撤單，案主尚未回應。</div>
+              <div className="notice">所有師傅都排不進，{shortTime( o.needs_reschedule_at )} 已推播案主改時段或撤單，案主尚未回應。</div>
             )}
             {!o.needs_reschedule_at && o.reschedule_count > 0 && (
               <div className="small">案主已改時段 {o.reschedule_count} 次</div>
             )}
             {o.status === 'cancelled' && o.cancel_reason && <div className="small muted">取消：{o.cancel_reason}</div>}
             {o.master_cancelled_at && (
-              <div className="notice">師傅回報無法前往（{shortTime(o.master_cancelled_at)}）：{o.master_cancel_reason}　→ 請聯繫案主</div>
+              <div className="notice">師傅回報無法前往（{shortTime( o.master_cancelled_at )}）：{o.master_cancel_reason}　→ 請聯繫案主</div>
             )}
             {offers.length > 0 && (
               <table className="mini-table">
                 <thead><tr><th>師傅</th><th>派出</th><th>結果</th><th>回應</th></tr></thead>
                 <tbody>
-                  {offers.map((f) => (
+                  {offers.map(( f ) => (
                     <tr key={f.master_id}>
                       <td>{names[f.master_id] ?? '—'}</td>
-                      <td>{shortTime(f.offered_at)}</td>
+                      <td>{shortTime( f.offered_at )}</td>
                       <td>{OFFER_RESPONSE_LABEL[f.response] ?? f.response}{f.close_note ? `（${f.close_note}）` : ''}</td>
-                      <td>{f.responded_at ? `${Math.round((Date.parse(f.responded_at) - Date.parse(f.offered_at)) / 60000)} 分` : '—'}</td>
+                      <td>{f.responded_at ? `${Math.round(( Date.parse( f.responded_at ) - Date.parse( f.offered_at )) / 60000 )} 分` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -171,9 +171,9 @@ export default function AdminDispatch() {
             )}
             {o.dispatch_trials.length > 0 && (
               <div className="small muted">
-                試排：{o.dispatch_trials.map((t) =>
+                試排：{o.dispatch_trials.map(( t ) =>
                   `${names[t.master_id] ?? '—'} ${t.duration_used ?? '?'}分 估算${t.estimated_ok ? '✓' : '✗'}／ORS${t.ors_ok == null ? '?' : t.ors_ok ? '✓' : '✗'}（${t.outcome}）`,
-                ).join('；')}
+                ).join( '；' )}
               </div>
             )}
           </section>
@@ -184,8 +184,8 @@ export default function AdminDispatch() {
         <strong>ORS 自我測試</strong>
         <p className="muted small">確認 ORS 公開 API 接不接受 speed_factor（行車 ×1.3）與自訂矩陣；結果用來設定 ORS_TRAVEL_MODE。</p>
         <button type="button" className="btn" onClick={() => {
-          setOrs('測試中…');
-          orsSelftest().then((r) => setOrs(JSON.stringify(r, null, 2))).catch((e: Error) => setOrs(e.message));
+          setOrs( '測試中…' );
+          orsSelftest().then(( r ) => setOrs( JSON.stringify( r, null, 2 ))).catch(( e: Error ) => setOrs( e.message ));
         }}>執行</button>
         {ors && <pre className="debug">{ors}</pre>}
       </section>

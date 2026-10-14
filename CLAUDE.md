@@ -23,7 +23,7 @@
 ## 程式
 
 - 前端：`src/liff-app`（Vite＋React＋TypeScript）。改完先 `npm run build`、`npm run lint`（ESLint 管風格與基本錯誤，oxlint 管 React）；風格問題可先 `npm run lint:fix` 自動修。
-- 程式風格（`src/liff-app/eslint.config.js`）：2 格縮排；單引號（JSX 屬性雙引號）；加分號；多行物件／陣列加尾逗號；每行 120 字（字串、註解不算）；`if`／`for`／`while` 一律加大括號且本體換行；控制敘述括號內側留空格 `if ( x ) {`、`for ( const a of b ) {`，函式呼叫不加 `foo(x)`（自訂規則 `eslint-rules/control-paren-spacing.js`）。Edge Functions 沒有跑 ESLint，但照同樣風格寫。
+- 程式風格（`src/liff-app/eslint.config.js`）：2 格縮排；單引號（JSX 屬性雙引號）；加分號；多行物件／陣列加尾逗號；每行 120 字（字串、註解不算）；`if`／`for`／`while` 一律加大括號且本體換行；括號內側一律留空格 `if ( x ) {`、`foo( x )`、`( a ) => …`，只有緊鄰另一個括號或空括號時不加：`foo(() => …)`、`foo({ a })`、`setOrder(( a ) ?? b )`、`foo()`（`@stylistic/space-in-parens`）。Edge Functions 沒有跑 ESLint，但照同樣風格寫。
 - 資料庫：`src/supabase/0xx_*.sql` 依編號累加；已上線的資料庫要補跑的變更另開新編號檔，並在 `Supabase_建置步驟.md` 註明。使用者在 Supabase SQL Editor 手動執行。
 - Edge Functions：`src/supabase/functions/*`，使用者在 Supabase Dashboard 貼上部署。
 - 時間一律以台北時間計算（`Asia/Taipei`），不要依賴裝置時區。

@@ -2,23 +2,23 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
-async function invoke<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke<T>('dispatch', { body });
+async function invoke<T>( body: Record<string, unknown> ): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>( 'dispatch', { body });
   if ( !error && data ) {
     return data;
   }
   if ( error instanceof FunctionsHttpError ) {
     const detail = await error.context.json().catch(() => ({}));
-    throw new Error(detail.detail || detail.error || '伺服器錯誤');
+    throw new Error( detail.detail || detail.error || '伺服器錯誤' );
   }
-  throw new Error('網路不穩，請稍後再試');
+  throw new Error( '網路不穩，請稍後再試' );
 }
 
 // 案主送出預約或改時段後：請系統派給下一位師傅。
 // 失敗也沒關係：每 5 分鐘的排程（tick）會補派，所以呼叫端不必等它、也不顯示錯誤。
-export function kickDispatch(orderId: string): Promise<unknown> {
-  return invoke({ action: 'kick', order_id: orderId }).catch((e) => {
-    console.warn('kick 失敗，交給排程補派', e);
+export function kickDispatch( orderId: string ): Promise<unknown> {
+  return invoke({ action: 'kick', order_id: orderId }).catch(( e ) => {
+    console.warn( 'kick 失敗，交給排程補派', e );
   });
 }
 
@@ -39,26 +39,26 @@ export interface RespondResult {
   default_duration?: number;
 }
 
-export const acceptOffer = (orderId: string, duration: number, note: string) =>
+export const acceptOffer = ( orderId: string, duration: number, note: string ) =>
   invoke<RespondResult>({ action: 'respond', order_id: orderId, decision: 'accept', duration, note });
 
-export const declineOffer = (orderId: string) =>
+export const declineOffer = ( orderId: string ) =>
   invoke<RespondResult>({ action: 'respond', order_id: orderId, decision: 'decline' });
 
-export const reportUnable = (orderId: string, reason: string) =>
+export const reportUnable = ( orderId: string, reason: string ) =>
   invoke<{ outcome: 'recorded' | 'not_allowed' }>({ action: 'unable', order_id: orderId, reason });
 
 export const orsSelftest = () => invoke<Record<string, unknown>>({ action: 'ors_selftest' });
 
 // 時段頁「已排滿」：這一天每個時段是否還有師傅有容量（資料庫估算，不呼叫 ORS）
-export async function slotAvailability(args: {
+export async function slotAvailability( args: {
   district: string;
   category: string;
   lat: number;
   lng: number;
   date: string;
 }): Promise<Record<string, boolean>> {
-  const { data, error } = await supabase.rpc('slot_availability', {
+  const { data, error } = await supabase.rpc( 'slot_availability', {
     p_district: args.district,
     p_category: args.category,
     p_lat: args.lat,
@@ -66,10 +66,10 @@ export async function slotAvailability(args: {
     p_date: args.date,
   });
   if ( error ) {
-    throw new Error('讀取時段狀態失敗：' + error.message);
+    throw new Error( '讀取時段狀態失敗：' + error.message );
   }
   const out: Record<string, boolean> = {};
-  for ( const r of (data ?? []) as { slot_code: string; available: boolean }[] ) {
+  for ( const r of ( data ?? []) as { slot_code: string; available: boolean }[]) {
     out[r.slot_code] = r.available;
   }
   return out;

@@ -43,51 +43,51 @@ export default function OfferPage() {
   const categories = useCategories();
   const [order, setOrder] = useState<Order | null>();
   const [state, setState] = useState<string>();
-  const [deadline, setDeadline] = useState<string | null>(null);
+  const [deadline, setDeadline] = useState<string | null>( null );
   const [media, setMedia] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string>();
 
   const [duration, setDuration] = useState<number>();
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState( '' );
+  const [busy, setBusy] = useState( false );
   const [result, setResult] = useState<RespondResult>();
   const [actionError, setActionError] = useState<string>();
-  const [confirmDecline, setConfirmDecline] = useState(false);
-  const [unableReason, setUnableReason] = useState('');
-  const [unableOpen, setUnableOpen] = useState(false);
+  const [confirmDecline, setConfirmDecline] = useState( false );
+  const [unableReason, setUnableReason] = useState( '' );
+  const [unableOpen, setUnableOpen] = useState( false );
 
-  const load = useCallback(async () => {
+  const load = useCallback( async () => {
     try {
       const [o, s, d] = await Promise.all([
-        supabase.from('orders').select(
+        supabase.from( 'orders' ).select(
           'id, category, description, district, address, lat, lng, property_info, media_paths, slot_start, slot_end, ' +
           'default_duration, estimated_duration, master_note, status, assigned_master_id, master_cancelled_at, master_cancel_reason',
-        ).eq('id', id!).maybeSingle(),
-        supabase.rpc('my_offer_state', { p_order_id: id }),
-        supabase.from('dispatch_offers').select('deadline_at').eq('order_id', id!).eq('master_id', me.id).maybeSingle(),
+        ).eq( 'id', id! ).maybeSingle(),
+        supabase.rpc( 'my_offer_state', { p_order_id: id }),
+        supabase.from( 'dispatch_offers' ).select( 'deadline_at' ).eq( 'order_id', id! ).eq( 'master_id', me.id ).maybeSingle(),
       ]);
       if ( o.error && o.error.code !== '22P02' ) {
-        throw new Error(o.error.message);
+        throw new Error( o.error.message );
       }
       if ( s.error && s.error.code !== '22P02' ) {
-        throw new Error(s.error.message);
+        throw new Error( s.error.message );
       }
-      const row = (o.data as unknown as Order) ?? null;
-      setOrder(row);
-      setState(s.data as string);
-      setDeadline(d.data?.deadline_at ?? null);
+      const row = ( o.data as unknown as Order ) ?? null;
+      setOrder( row );
+      setState( s.data as string );
+      setDeadline( d.data?.deadline_at ?? null );
       if ( row ) {
-        setDuration((cur) => cur ?? row.estimated_duration ?? row.default_duration ?? 60);
-        setMedia(await signedUrls(row.media_paths));
+        setDuration(( cur ) => cur ?? row.estimated_duration ?? row.default_duration ?? 60 );
+        setMedia( await signedUrls( row.media_paths ));
       }
     } catch ( e ) {
-      setLoadError(e instanceof Error ? e.message : String(e));
+      setLoadError( e instanceof Error ? e.message : String( e ));
     }
   }, [id, me.id]);
   // 用 setTimeout 讓第一次載入在 effect 之後才開始（避免在 effect 內同步 setState）
   useEffect(() => {
-    const t = setTimeout(load, 0);
-    return () => clearTimeout(t);
+    const t = setTimeout( load, 0 );
+    return () => clearTimeout( t );
   }, [load]);
 
   if ( loadError ) {
@@ -96,7 +96,7 @@ export default function OfferPage() {
         <h2>載入失敗</h2>
         <p className="muted">{loadError}</p>
         <button className="btn" onClick={() => {
-          setLoadError(undefined); load();
+          setLoadError( undefined ); load();
         }}>重新載入</button>
       </div>
     );
@@ -114,8 +114,8 @@ export default function OfferPage() {
     );
   }
 
-  const catName = categories.data?.find((c) => c.code === order.category)?.name ?? order.category;
-  const mine = order.assigned_master_id === me.id && ACCEPTED_STATUSES.includes(order.status);
+  const catName = categories.data?.find(( c ) => c.code === order.category )?.name ?? order.category;
+  const mine = order.assigned_master_id === me.id && ACCEPTED_STATUSES.includes( order.status );
   const deciding = !mine && state === 'ok';
   const def = order.default_duration ?? 60;
 
@@ -123,56 +123,56 @@ export default function OfferPage() {
     if ( !duration ) {
       return;
     }
-    setBusy(true);
-    setActionError(undefined);
+    setBusy( true );
+    setActionError( undefined );
     try {
-      const r = await acceptOffer(order!.id, duration, note);
-      setResult(r);
+      const r = await acceptOffer( order!.id, duration, note );
+      setResult( r );
       if ( r.outcome !== 'need_shorten' && r.outcome !== 'ors_error' ) {
         await load();
       }
     } catch ( e ) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError( e instanceof Error ? e.message : String( e ));
     } finally {
-      setBusy(false);
+      setBusy( false );
     }
   }
 
   async function decline() {
-    setBusy(true);
-    setActionError(undefined);
+    setBusy( true );
+    setActionError( undefined );
     try {
-      setResult(await declineOffer(order!.id));
-      setConfirmDecline(false);
+      setResult( await declineOffer( order!.id ));
+      setConfirmDecline( false );
       await load();
     } catch ( e ) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError( e instanceof Error ? e.message : String( e ));
     } finally {
-      setBusy(false);
+      setBusy( false );
     }
   }
 
   async function unable() {
-    setBusy(true);
-    setActionError(undefined);
+    setBusy( true );
+    setActionError( undefined );
     try {
-      const r = await reportUnable(order!.id, unableReason);
+      const r = await reportUnable( order!.id, unableReason );
       if ( r.outcome !== 'recorded' ) {
-        throw new Error('這張單目前不能回報無法前往');
+        throw new Error( '這張單目前不能回報無法前往' );
       }
-      setUnableOpen(false);
+      setUnableOpen( false );
       await load();
     } catch ( e ) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError( e instanceof Error ? e.message : String( e ));
     } finally {
-      setBusy(false);
+      setBusy( false );
     }
   }
 
   // 結果提示：剛剛按的結果優先；沒按過就看目前狀態
   const outcome: RespondOutcome | undefined =
-    result?.outcome ?? (mine ? undefined : state && state !== 'ok' ? (state === 'accepted' ? 'cancelled' : (state as RespondOutcome)) : undefined);
-  const tentative = result?.tentative?.find((t) => t.order_id === order.id);
+    result?.outcome ?? ( mine ? undefined : state && state !== 'ok' ? ( state === 'accepted' ? 'cancelled' : ( state as RespondOutcome )) : undefined );
+  const tentative = result?.tentative?.find(( t ) => t.order_id === order.id );
 
   return (
     <div className={deciding ? 'page with-footer' : 'page'}>
@@ -186,14 +186,14 @@ export default function OfferPage() {
           {tentative && <><br />暫定 {tentative.arrival} 左右抵達（前一晚可能重排，但一定在案主時段內）。</>}
         </p>
       )}
-      {deciding && deadline && <p className="warn-text small">請在 {shortTime(deadline)} 前回覆，逾時會改派給其他師傅。</p>}
+      {deciding && deadline && <p className="warn-text small">請在 {shortTime( deadline )} 前回覆，逾時會改派給其他師傅。</p>}
 
       <section className="summary">
         <Row label="項目" value={catName} />
         {order.description && <Row label="問題描述" value={order.description} />}
-        <Row label="時段" value={slotText(order.slot_start, order.slot_end)} strong />
+        <Row label="時段" value={slotText( order.slot_start, order.slot_end )} strong />
         <Row label={mine ? '地址' : '行政區'} value={mine ? order.address : `${order.district}（接單後顯示完整地址）`} />
-        <Row label="房屋" value={propertyText(order.property_info)} />
+        <Row label="房屋" value={propertyText( order.property_info )} />
         {mine && <Row label="施工時間" value={`${order.estimated_duration ?? def} 分鐘`} />}
         {mine && order.master_note && <Row label="我的說明" value={order.master_note} />}
       </section>
@@ -209,9 +209,9 @@ export default function OfferPage() {
         <section className="field">
           <label>照片／影片</label>
           <div className="media-grid">
-            {order.media_paths.map((p) => {
+            {order.media_paths.map(( p ) => {
               const url = media[p];
-              const isVideo = /\.(mp4|mov|m4v)$/i.test(p);
+              const isVideo = /\.(mp4|mov|m4v)$/i.test( p );
               if ( !url ) {
                 return <div key={p} className="tile"><div className="thumb placeholder">…</div></div>;
               }
@@ -237,16 +237,16 @@ export default function OfferPage() {
               分類預設 {def} 分鐘。看完照片覺得要更久就調長；調長後若排不進案主時段，會請你縮短或拒絕。
             </p>
             <div className="stepper">
-              <button type="button" className="btn" onClick={() => setDuration((d) => Math.max(10, (d ?? def) - 15))}>−15</button>
+              <button type="button" className="btn" onClick={() => setDuration(( d ) => Math.max( 10, ( d ?? def ) - 15 ))}>−15</button>
               <input className="input" type="number" inputMode="numeric" min={10} max={600} value={duration ?? ''}
-                onChange={(e) => setDuration(e.target.value ? Number(e.target.value) : undefined)} />
-              <button type="button" className="btn" onClick={() => setDuration((d) => Math.min(600, (d ?? def) + 15))}>＋15</button>
+                onChange={( e ) => setDuration( e.target.value ? Number( e.target.value ) : undefined )} />
+              <button type="button" className="btn" onClick={() => setDuration(( d ) => Math.min( 600, ( d ?? def ) + 15 ))}>＋15</button>
             </div>
           </section>
           <section className="field">
             <label>補充說明（選填）</label>
             <textarea className="input" rows={2} value={note} placeholder="例：可能要換整組龍頭，請準備好型號照片"
-              onChange={(e) => setNote(e.target.value)} />
+              onChange={( e ) => setNote( e.target.value )} />
           </section>
         </>
       )}
@@ -255,23 +255,23 @@ export default function OfferPage() {
         <section className="field">
           {order.master_cancelled_at ? (
             <p className="notice">
-              已回報無法前往（{shortTime(order.master_cancelled_at)}）：{order.master_cancel_reason}
+              已回報無法前往（{shortTime( order.master_cancelled_at )}）：{order.master_cancel_reason}
               <br />平台會聯繫案主處理。
             </p>
           ) : unableOpen ? (
             <div className="card">
               <label>無法前往的原因</label>
-              <textarea className="input" rows={2} value={unableReason} onChange={(e) => setUnableReason(e.target.value)} />
+              <textarea className="input" rows={2} value={unableReason} onChange={( e ) => setUnableReason( e.target.value )} />
               <p className="muted small">不論原因都會留下紀錄；請盡早回報，讓平台有時間通知案主。</p>
               <div className="pick-row">
-                <button type="button" className="btn" onClick={() => setUnableOpen(false)}>返回</button>
+                <button type="button" className="btn" onClick={() => setUnableOpen( false )}>返回</button>
                 <button type="button" className="btn danger" disabled={busy || !unableReason.trim()} onClick={unable}>
                   {busy ? '送出中…' : '確定回報'}
                 </button>
               </div>
             </div>
           ) : (
-            <button type="button" className="btn block danger-outline" onClick={() => setUnableOpen(true)}>
+            <button type="button" className="btn block danger-outline" onClick={() => setUnableOpen( true )}>
               無法前往
             </button>
           )}
@@ -284,12 +284,12 @@ export default function OfferPage() {
         <footer className="footer-bar">
           {confirmDecline ? (
             <div className="pick-row" style={{ marginTop: 0, maxWidth: 528, margin: '0 auto' }}>
-              <button type="button" className="btn" onClick={() => setConfirmDecline(false)} disabled={busy}>不要</button>
+              <button type="button" className="btn" onClick={() => setConfirmDecline( false )} disabled={busy}>不要</button>
               <button type="button" className="btn danger" onClick={decline} disabled={busy}>確定拒絕</button>
             </div>
           ) : (
             <div className="pick-row" style={{ marginTop: 0, maxWidth: 528, margin: '0 auto' }}>
-              <button type="button" className="btn" onClick={() => setConfirmDecline(true)} disabled={busy}>拒絕</button>
+              <button type="button" className="btn" onClick={() => setConfirmDecline( true )} disabled={busy}>拒絕</button>
               <button type="button" className="btn primary" onClick={accept} disabled={busy || !duration}>
                 {busy ? '確認路線中…' : '接單'}
               </button>

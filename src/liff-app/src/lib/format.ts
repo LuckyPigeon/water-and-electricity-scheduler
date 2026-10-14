@@ -10,32 +10,32 @@ export interface TaipeiParts {
   wd: string; // 三
 }
 
-export function taipeiParts(iso: string | Date): TaipeiParts {
-  const f = new Intl.DateTimeFormat('en-CA', {
+export function taipeiParts( iso: string | Date ): TaipeiParts {
+  const f = new Intl.DateTimeFormat( 'en-CA', {
     timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(typeof iso === 'string' ? new Date(iso) : iso); // 2026-10-14, 13:00
-  const [date, time] = f.split(', ');
-  const [y, m, d] = date.split('-').map(Number);
-  return { date, time, m, d, wd: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] };
+  }).format( typeof iso === 'string' ? new Date( iso ) : iso ); // 2026-10-14, 13:00
+  const [date, time] = f.split( ', ' );
+  const [y, m, d] = date.split( '-' ).map( Number );
+  return { date, time, m, d, wd: WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()] };
 }
 
 // timestamptz → 「10/14（三）下午 13:00–17:00」
-export function slotText(start: string, end: string): string {
-  const s = taipeiParts(start);
-  const e = taipeiParts(end);
-  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[s.time.slice(0, 2)] ?? ''} ${s.time}–${e.time}`;
+export function slotText( start: string, end: string ): string {
+  const s = taipeiParts( start );
+  const e = taipeiParts( end );
+  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[s.time.slice( 0, 2 )] ?? ''} ${s.time}–${e.time}`;
 }
 
 // 「10/14 13:05」；今天只顯示時間
-export function shortTime(iso: string): string {
-  const p = taipeiParts(iso);
-  const today = taipeiParts(new Date());
+export function shortTime( iso: string ): string {
+  const p = taipeiParts( iso );
+  const today = taipeiParts( new Date());
   return p.date === today.date ? p.time : `${p.m}/${p.d} ${p.time}`;
 }
 
-export function minutesSince(iso: string): number {
-  return Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+export function minutesSince( iso: string ): number {
+  return Math.max( 0, Math.round(( Date.now() - Date.parse( iso )) / 60000 ));
 }
 
 export interface PropertyInfo {
@@ -45,18 +45,18 @@ export interface PropertyInfo {
   age?: string;
 }
 
-export function propertyText(p: PropertyInfo | null | undefined): string {
+export function propertyText( p: PropertyInfo | null | undefined ): string {
   if ( !p ) {
     return '';
   }
   return [
     p.building,
     p.elevator === undefined ? undefined : p.elevator ? '有電梯' : '無電梯',
-    p.floor !== undefined && p.floor !== null ? (p.floor < 0 ? `地下 ${-p.floor} 樓` : `${p.floor} 樓`) : undefined,
+    p.floor !== undefined && p.floor !== null ? ( p.floor < 0 ? `地下 ${-p.floor} 樓` : `${p.floor} 樓` ) : undefined,
     p.age ? `屋齡 ${p.age}` : undefined,
   ]
-    .filter(Boolean)
-    .join('・');
+    .filter( Boolean )
+    .join( '・' );
 }
 
 export const ORDER_STATUS_LABEL: Record<string, string> = {
