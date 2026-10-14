@@ -331,7 +331,7 @@ async function tick() {
 
   // 2. 逾時改派、待派單補派
   const expired = await rpc<string[]>( 'dispatch_expire', {});
-  const ids = [ ...new Set( expired )]; // 同一張單可能同時是「逾時」與「待派單」，去掉重複
+  const ids = [ ...new Set( expired )]; // 保險起見去掉重複的訂單 id
   const dispatched = [];
   for ( const id of ids ) {
     try {
