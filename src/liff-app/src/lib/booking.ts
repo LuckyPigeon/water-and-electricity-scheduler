@@ -6,7 +6,7 @@ export const MAX_DAYS = 7; // 預授權有效天數（待 TapPay 確認）
 // 免費取消的界線仍是前一晚 21:00，與此無關。
 export const BOOKING_CUTOFF_HOUR = 19;
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEKDAYS = [ '日', '一', '二', '三', '四', '五', '六' ];
 
 export interface TaipeiNow {
   date: string; // YYYY-MM-DD
@@ -23,11 +23,11 @@ export function taipeiNow( at = new Date()): TaipeiNow {
     hourCycle: 'h23',
   }).formatToParts( at );
   const get = ( t: string ) => parts.find(( p ) => p.type === t )?.value ?? '';
-  return { date: `${get( 'year' )}-${get( 'month' )}-${get( 'day' )}`, hour: Number( get( 'hour' )) };
+  return { date: `${get( 'year' )}-${get( 'month' )}-${get( 'day' )}`, hour: Number( get( 'hour' ))};
 }
 
 export function addDays( date: string, days: number ): string {
-  const [y, m, d] = date.split( '-' ).map( Number );
+  const [ y, m, d ] = date.split( '-' ).map( Number );
   return new Date( Date.UTC( y, m - 1, d + days )).toISOString().slice( 0, 10 );
 }
 
@@ -44,11 +44,11 @@ export function bookableDates( now = taipeiNow()): { dates: BookableDate[]; tomo
   const dates: BookableDate[] = [];
   for ( let i = first; i <= MAX_DAYS; i++ ) {
     const date = addDays( now.date, i );
-    const [y, m, d] = date.split( '-' ).map( Number );
+    const [ y, m, d ] = date.split( '-' ).map( Number );
     dates.push({
       date,
       md: `${m}/${d}`,
-      weekday: WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()],
+      weekday: WEEKDAYS[ new Date( Date.UTC( y, m - 1, d )).getUTCDay()],
       relative: i === 1 ? '明天' : i === 2 ? '後天' : undefined,
     });
   }
@@ -64,7 +64,7 @@ export const taipeiIso = ( date: string, time: string ) => `${date}T${hhmm( time
 // 10/11（日）下午 13:00–17:00
 export function formatSlot( slot: { start: string; end: string; name: string }): string {
   const date = slot.start.slice( 0, 10 );
-  const [y, m, d] = date.split( '-' ).map( Number );
-  const wd = WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()];
+  const [ y, m, d ] = date.split( '-' ).map( Number );
+  const wd = WEEKDAYS[ new Date( Date.UTC( y, m - 1, d )).getUTCDay()];
   return `${m}/${d}（${wd}）${slot.name} ${slot.start.slice( 11, 16 )}–${slot.end.slice( 11, 16 )}`;
 }

@@ -65,12 +65,12 @@ const loadTimeSlots = cached( async () => {
 });
 
 function useLoad<T>( load: () => Promise<T> ) {
-  const [state, setState] = useState<{ data?: T; error?: string }>({});
+  const [ state, setState ] = useState<{ data?: T; error?: string }>({});
   useEffect(() => {
     load()
       .then(( data ) => setState({ data }))
       .catch(( e: Error ) => setState({ error: e.message }));
-  }, [load]);
+  }, [ load ]);
   return state;
 }
 

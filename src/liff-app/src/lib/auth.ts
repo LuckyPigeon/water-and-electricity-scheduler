@@ -41,7 +41,7 @@ async function exchangeIdToken(): Promise<{ redirecting: boolean; isNewUser: boo
   if ( error ) {
     throw new Error( 'verifyOtp 失敗：' + error.message );
   }
-  return { redirecting: false, isNewUser: Boolean( body.is_new_user ) };
+  return { redirecting: false, isNewUser: Boolean( body.is_new_user )};
 }
 
 async function fetchMe(): Promise<AppUser | null> {
@@ -75,7 +75,7 @@ async function doLogin(): Promise<LoginResult> {
   const profile = await liff.getProfile();
 
   // 1. 已有 session 就沿用，但要確認是同一個 LINE 帳號
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session }} = await supabase.auth.getSession();
   let me: AppUser | null = null;
   if ( session ) {
     me = await fetchMe().catch(() => null );

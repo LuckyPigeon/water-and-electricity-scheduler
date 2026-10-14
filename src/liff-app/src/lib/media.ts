@@ -23,7 +23,7 @@ export function kindOf( file: File ): MediaKind | null {
     return 'video';
   }
   const ext = file.name.split( '.' ).pop()?.toLowerCase() ?? '';
-  if (['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'].includes( ext )) {
+  if ([ 'jpg', 'jpeg', 'png', 'heic', 'heif', 'webp' ].includes( ext )) {
     return 'image';
   }
   if ( ext in VIDEO_TYPES ) {
@@ -89,7 +89,7 @@ export async function prepare( file: File, kind: MediaKind ): Promise<{ blob: Bl
     return { blob: file, type: file.type || 'image/jpeg', ext };
   }
   const ext = ( file.name.split( '.' ).pop() ?? 'mp4' ).toLowerCase();
-  const type = VIDEO_TYPES[ext] ?? file.type;
+  const type = VIDEO_TYPES[ ext ] ?? file.type;
   if ( !Object.values( VIDEO_TYPES ).includes( type )) {
     throw new Error( '影片格式不支援，請改用手機相機錄製的影片（MP4 / MOV）' );
   }
@@ -147,7 +147,7 @@ export function upload(
       xhr.send( blob );
     });
   })();
-  return { promise, abort: () => xhr.abort() };
+  return { promise, abort: () => xhr.abort()};
 }
 
 export async function removeFromStorage( paths: string[]) {
@@ -165,7 +165,7 @@ export async function signedUrls( paths: string[]): Promise<Record<string, strin
   const out: Record<string, string> = {};
   for ( const d of data ?? []) {
     if ( d.path && d.signedUrl ) {
-      out[d.path] = d.signedUrl;
+      out[ d.path ] = d.signedUrl;
     }
   }
   return out;

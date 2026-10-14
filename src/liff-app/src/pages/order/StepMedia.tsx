@@ -34,9 +34,9 @@ export default function StepMedia() {
   const navigate = useNavigate();
   const { me } = useAuth();
   const { draft, update } = useDraft();
-  const [pending, setPending] = useState<Pending[]>([]);
-  const [notices, setNotices] = useState<string[]>([]);
-  const [previews, setPreviews] = useState<Record<string, string>>({}); // path → 顯示用網址
+  const [ pending, setPending ] = useState<Pending[]>([]);
+  const [ notices, setNotices ] = useState<string[]>([]);
+  const [ previews, setPreviews ] = useState<Record<string, string>>({}); // path → 顯示用網址
   const localUrls = useRef<string[]>([]);
 
   const media = draft.media;
@@ -47,7 +47,7 @@ export default function StepMedia() {
   // 重新整理後沒有本機預覽 → 向 Storage 要簽名網址（每個檔案只要一次）
   const requested = useRef( new Set<string>());
   useEffect(() => {
-    const missing = media.map(( m ) => m.path ).filter(( p ) => !previews[p] && !requested.current.has( p ));
+    const missing = media.map(( m ) => m.path ).filter(( p ) => !previews[ p ] && !requested.current.has( p ));
     if ( missing.length === 0 ) {
       return;
     }
@@ -57,7 +57,7 @@ export default function StepMedia() {
       .catch(() => {
         /* 縮圖載不出來只顯示圖示，不影響下單 */
       });
-  }, [media, previews]);
+  }, [ media, previews ]);
 
   // 離開頁面時釋放本機預覽
   useEffect(() => () => localUrls.current.forEach(( u ) => URL.revokeObjectURL( u )), []);
@@ -78,8 +78,8 @@ export default function StepMedia() {
       await task.promise;
 
       const done: DraftMedia = { path, kind: item.kind, size: blob.size, name: item.file.name };
-      update(( d ) => ({ media: [...d.media, done] }));
-      setPreviews(( prev ) => ({ ...prev, [path]: item.preview }));
+      update(( d ) => ({ media: [ ...d.media, done ]}));
+      setPreviews(( prev ) => ({ ...prev, [ path ]: item.preview }));
       setPending(( list ) => list.filter(( p ) => p.id !== item.id ));
     } catch ( e ) {
       patchPending( item.id, { error: e instanceof Error ? e.message : String( e ), abort: undefined });
@@ -124,17 +124,17 @@ export default function StepMedia() {
       added.push({ id: `${Date.now()}-${Math.random()}`, file, kind, preview, progress: 0 });
     }
 
-    setNotices([...new Set( msgs )]);
+    setNotices([ ...new Set( msgs )]);
     if ( added.length === 0 ) {
       return;
     }
-    setPending(( list ) => [...list, ...added]);
+    setPending(( list ) => [ ...list, ...added ]);
     added.forEach( start );
   }
 
   function removeDone( m: DraftMedia ) {
-    update(( d ) => ({ media: d.media.filter(( x ) => x.path !== m.path ) }));
-    removeFromStorage([m.path]).catch(() => {
+    update(( d ) => ({ media: d.media.filter(( x ) => x.path !== m.path )}));
+    removeFromStorage([ m.path ]).catch(() => {
       /* 刪不掉只是留一個沒用到的檔案，不影響下單 */
     });
   }
@@ -151,7 +151,7 @@ export default function StepMedia() {
 
   return (
     <div className="page with-footer">
-      <StepHeader step={1} />
+      <StepHeader step={ 1 } />
 
       <p className="small">
         拍下問題位置，師傅不用到場就能先評估。建議拍：
@@ -159,48 +159,48 @@ export default function StepMedia() {
       </p>
 
       <div className="pick-row">
-        <label className={`btn ${count( 'image' ) >= MAX_IMAGES ? 'disabled' : ''}`}>
-          📷 照片（{count( 'image' )}/{MAX_IMAGES}）
-          <input type="file" accept="image/*" multiple hidden onChange={onPick} disabled={count( 'image' ) >= MAX_IMAGES} />
+        <label className={ `btn ${count( 'image' ) >= MAX_IMAGES ? 'disabled' : ''}` }>
+          📷 照片（{ count( 'image' )}/{ MAX_IMAGES }）
+          <input type="file" accept="image/*" multiple hidden onChange={ onPick } disabled={ count( 'image' ) >= MAX_IMAGES } />
         </label>
-        <label className={`btn ${count( 'video' ) >= MAX_VIDEOS ? 'disabled' : ''}`}>
-          🎥 影片（{count( 'video' )}/{MAX_VIDEOS}）
-          <input type="file" accept="video/*" hidden onChange={onPick} disabled={count( 'video' ) >= MAX_VIDEOS} />
+        <label className={ `btn ${count( 'video' ) >= MAX_VIDEOS ? 'disabled' : ''}` }>
+          🎥 影片（{ count( 'video' )}/{ MAX_VIDEOS }）
+          <input type="file" accept="video/*" hidden onChange={ onPick } disabled={ count( 'video' ) >= MAX_VIDEOS } />
         </label>
       </div>
       <p className="muted small">可拍攝或從相簿選擇；影片建議 30 秒內，單檔上限 50MB。</p>
 
-      {notices.length > 0 && (
+      { notices.length > 0 && (
         <div className="notice" role="alert">
-          {notices.map(( n ) => (
-            <div key={n}>{n}</div>
+          { notices.map(( n ) => (
+            <div key={ n }>{ n }</div>
           ))}
         </div>
       )}
 
       <div className="media-grid">
-        {media.map(( m ) => (
-          <div key={m.path} className="tile">
-            <Thumb kind={m.kind} src={previews[m.path]} />
-            <span className="tile-size">{formatSize( m.size )}</span>
+        { media.map(( m ) => (
+          <div key={ m.path } className="tile">
+            <Thumb kind={ m.kind } src={ previews[ m.path ]} />
+            <span className="tile-size">{ formatSize( m.size )}</span>
             <button type="button" className="tile-remove" aria-label="刪除" onClick={() => removeDone( m )}>
               ✕
             </button>
           </div>
         ))}
-        {pending.map(( p ) => (
-          <div key={p.id} className="tile">
-            <Thumb kind={p.kind} src={p.preview} />
-            {p.error ? (
+        { pending.map(( p ) => (
+          <div key={ p.id } className="tile">
+            <Thumb kind={ p.kind } src={ p.preview } />
+            { p.error ? (
               <div className="tile-overlay error">
-                <span>{p.error}</span>
+                <span>{ p.error }</span>
                 <button type="button" className="btn small-btn" onClick={() => start( p )}>
                   重試
                 </button>
               </div>
             ) : (
               <div className="tile-overlay">
-                <span>{p.progress > 0 ? `${Math.round( p.progress * 100 )}%` : '處理中…'}</span>
+                <span>{ p.progress > 0 ? `${Math.round( p.progress * 100 )}%` : '處理中…' }</span>
                 <div className="bar">
                   <span style={{ width: `${Math.round( p.progress * 100 )}%` }} />
                 </div>
@@ -219,10 +219,10 @@ export default function StepMedia() {
         <button
           type="button"
           className="btn primary block"
-          disabled={uploading || media.length === 0}
+          disabled={ uploading || media.length === 0 }
           onClick={() => navigate( '/order/new/slot' )}
         >
-          {uploading ? '上傳中，請稍候…' : media.length === 0 ? '請至少上傳 1 張照片或影片' : '下一步：選擇時段'}
+          { uploading ? '上傳中，請稍候…' : media.length === 0 ? '請至少上傳 1 張照片或影片' : '下一步：選擇時段' }
         </button>
       </footer>
     </div>
@@ -231,15 +231,15 @@ export default function StepMedia() {
 
 function Thumb({ kind, src }: { kind: MediaKind; src?: string }) {
   if ( !src ) {
-    return <div className="thumb placeholder">{kind === 'video' ? '🎥' : '📷'}</div>;
+    return <div className="thumb placeholder">{ kind === 'video' ? '🎥' : '📷' }</div>;
   }
   if ( kind === 'image' ) {
-    return <img className="thumb" src={src} alt="" />;
+    return <img className="thumb" src={ src } alt="" />;
   }
   return (
     <>
-      {/* #t=0.1 讓 iOS 顯示第一格畫面當縮圖 */}
-      <video className="thumb" src={`${src}#t=0.1`} preload="metadata" muted playsInline />
+      { /* #t=0.1 讓 iOS 顯示第一格畫面當縮圖 */ }
+      <video className="thumb" src={ `${src}#t=0.1` } preload="metadata" muted playsInline />
       <span className="tile-play">▶</span>
     </>
   );

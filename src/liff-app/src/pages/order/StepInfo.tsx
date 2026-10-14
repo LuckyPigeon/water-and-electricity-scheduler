@@ -8,8 +8,8 @@ import { useCategories, useServiceAreas } from '../../lib/refData';
 import { useDraft, type Building, type DraftGeo, type HouseAge } from '../../order/draft';
 
 const CITY = '台中市';
-const BUILDINGS = ['公寓', '電梯大樓', '透天', '鐵皮屋'] as const;
-const AGES = ['10年內', '10～30年', '30年以上', '不確定'] as const;
+const BUILDINGS = [ '公寓', '電梯大樓', '透天', '鐵皮屋' ] as const;
+const AGES = [ '10年內', '10～30年', '30年以上', '不確定' ] as const;
 const toOptions = <T extends string>( xs: readonly T[]) => xs.map(( x ) => ({ value: x, label: x }));
 
 type Errors = Partial<Record<'category' | 'district' | 'address' | 'building' | 'elevator' | 'floor', string>>;
@@ -19,10 +19,10 @@ export default function StepInfo() {
   const { draft, update } = useDraft();
   const categories = useCategories();
   const areas = useServiceAreas();
-  const [errors, setErrors] = useState<Errors>({});
-  const [locating, setLocating] = useState( false );
-  const [geoError, setGeoError] = useState<string>();
-  const [submitting, setSubmitting] = useState( false );
+  const [ errors, setErrors ] = useState<Errors>({});
+  const [ locating, setLocating ] = useState( false );
+  const [ geoError, setGeoError ] = useState<string>();
+  const [ submitting, setSubmitting ] = useState( false );
 
   const { property } = draft;
   const activeDistricts = areas.data?.map(( a ) => a.district ) ?? [];
@@ -79,7 +79,7 @@ export default function StepInfo() {
     if ( elevator === undefined && building === '透天' ) {
       elevator = false;
     }
-    update({ property: { ...property, building, elevator } });
+    update({ property: { ...property, building, elevator }});
     setErrors(( e ) => ({ ...e, building: undefined, elevator: undefined }));
   }
 
@@ -148,7 +148,7 @@ export default function StepInfo() {
 
   const loadError = categories.error ?? areas.error;
   if ( loadError ) {
-    return <div className="page"><p className="err">{loadError}</p></div>;
+    return <div className="page"><p className="err">{ loadError }</p></div>;
   }
   if ( !categories.data || !areas.data ) {
     return <div className="center muted">載入中…</div>;
@@ -156,44 +156,49 @@ export default function StepInfo() {
 
   return (
     <div className="page with-footer">
-      <StepHeader step={0} />
+      <StepHeader step={ 0 } />
 
       <section className="field">
         <label>修繕項目</label>
         <Chips
-          columns={2}
-          options={categories.data.map(( c ) => ({ value: c.code, label: c.name }))}
-          value={draft.category}
+          columns={ 2 }
+          options={ categories.data.map(( c ) => ({ value: c.code, label: c.name }))}
+          value={ draft.category }
           onChange={( category ) => {
             update({ category });
             setErrors(( e ) => ({ ...e, category: undefined }));
           }}
         />
-        {errors.category && <p className="field-error">{errors.category}</p>}
+        { errors.category && <p className="field-error">{ errors.category }</p> }
         <textarea
           className="input"
-          rows={2}
-          maxLength={200}
+          rows={ 2 }
+          maxLength={ 200 }
           placeholder="簡單描述問題（選填），例：廚房水龍頭關不緊一直滴水"
-          value={draft.description ?? ''}
+          value={ draft.description ?? '' }
           onChange={( e ) => update({ description: e.target.value })}
         />
       </section>
 
       <section className="field">
         <label>地址</label>
-        <button type="button" className="btn block" onClick={useMyLocation} disabled={locating}>
-          {locating ? '定位中…' : '📍 使用目前位置（人在現場時）'}
+        <button type="button" className="btn block" onClick={ useMyLocation } disabled={ locating }>
+          { locating ? '定位中…' : '📍 使用目前位置（人在現場時）' }
         </button>
         <p className="muted small">或手動選擇行政區並輸入地址（目前服務台中市以下行政區）</p>
-        <Chips columns={4} options={toOptions( activeDistricts )} value={draft.district} onChange={changeDistrict} />
-        {errors.district && <p className="field-error">{errors.district}</p>}
+        <Chips
+          columns={ 4 }
+          options={ toOptions( activeDistricts )}
+          value={ draft.district }
+          onChange={ changeDistrict }
+        />
+        { errors.district && <p className="field-error">{ errors.district }</p> }
         <div className="address-row">
-          <span className="prefix">{CITY}{draft.district ?? ''}</span>
+          <span className="prefix">{ CITY }{ draft.district ?? '' }</span>
           <input
             className="input"
             placeholder="例：台灣大道三段99號5樓"
-            value={draft.address}
+            value={ draft.address }
             autoComplete="street-address"
             onChange={( e ) => {
               changeAddress( e.target.value );
@@ -201,13 +206,13 @@ export default function StepInfo() {
             }}
           />
         </div>
-        {errors.address && <p className="field-error">{errors.address}</p>}
-        {geoError && <p className="field-error">{geoError}</p>}
-        {draft.geo && (
-          <p className={draft.geo.precise ? 'geo-ok' : 'geo-warn'}>
-            {draft.geo.precise ? '✓ 已定位：' : '⚠ 只對到附近位置：'}
-            {draft.geo.formatted}
-            {!draft.geo.precise && (
+        { errors.address && <p className="field-error">{ errors.address }</p> }
+        { geoError && <p className="field-error">{ geoError }</p> }
+        { draft.geo && (
+          <p className={ draft.geo.precise ? 'geo-ok' : 'geo-warn' }>
+            { draft.geo.precise ? '✓ 已定位：' : '⚠ 只對到附近位置：' }
+            { draft.geo.formatted }
+            { !draft.geo.precise && (
               <>
                 <br />
                 請確認門牌號碼是否正確；確認無誤可直接按「下一步」
@@ -219,23 +224,28 @@ export default function StepInfo() {
 
       <section className="field">
         <label>建物類型</label>
-        <Chips columns={4} options={toOptions( BUILDINGS )} value={property.building} onChange={changeBuilding} />
-        {errors.building && <p className="field-error">{errors.building}</p>}
+        <Chips
+          columns={ 4 }
+          options={ toOptions( BUILDINGS )}
+          value={ property.building }
+          onChange={ changeBuilding }
+        />
+        { errors.building && <p className="field-error">{ errors.building }</p> }
       </section>
 
       <section className="field two-col">
         <div>
           <label>電梯</label>
           <Chips
-            columns={2}
+            columns={ 2 }
             options={[{ value: 'yes', label: '有' }, { value: 'no', label: '無' }]}
-            value={property.elevator === undefined ? undefined : property.elevator ? 'yes' : 'no'}
+            value={ property.elevator === undefined ? undefined : property.elevator ? 'yes' : 'no' }
             onChange={( v ) => {
-              update({ property: { ...property, elevator: v === undefined ? undefined : v === 'yes' } });
+              update({ property: { ...property, elevator: v === undefined ? undefined : v === 'yes' }});
               setErrors(( e ) => ({ ...e, elevator: undefined }));
             }}
           />
-          {errors.elevator && <p className="field-error">{errors.elevator}</p>}
+          { errors.elevator && <p className="field-error">{ errors.elevator }</p> }
         </div>
         <div>
           <label htmlFor="floor">施工位置樓層</label>
@@ -245,36 +255,36 @@ export default function StepInfo() {
               className="input"
               type="number"
               inputMode="numeric"
-              min={-5}
-              max={99}
+              min={ -5 }
+              max={ 99 }
               placeholder="例：5"
-              value={property.floor ?? ''}
+              value={ property.floor ?? '' }
               onChange={( e ) => {
                 const v = e.target.value === '' ? undefined : Number( e.target.value );
-                update({ property: { ...property, floor: v } });
+                update({ property: { ...property, floor: v }});
                 setErrors(( er ) => ({ ...er, floor: undefined }));
               }}
             />
             <span>樓</span>
           </div>
-          {errors.floor && <p className="field-error">{errors.floor}</p>}
+          { errors.floor && <p className="field-error">{ errors.floor }</p> }
         </div>
       </section>
 
       <section className="field">
         <label>屋齡 <span className="muted small">（選填）</span></label>
         <Chips<HouseAge>
-          columns={4}
+          columns={ 4 }
           allowClear
-          options={toOptions( AGES )}
-          value={property.age}
-          onChange={( age ) => update({ property: { ...property, age } })}
+          options={ toOptions( AGES )}
+          value={ property.age }
+          onChange={( age ) => update({ property: { ...property, age }})}
         />
       </section>
 
       <footer className="footer-bar">
-        <button type="button" className="btn primary block" onClick={next} disabled={submitting || locating}>
-          {submitting ? '確認地址中…' : '下一步：上傳照片'}
+        <button type="button" className="btn primary block" onClick={ next } disabled={ submitting || locating }>
+          { submitting ? '確認地址中…' : '下一步：上傳照片' }
         </button>
       </footer>
     </div>

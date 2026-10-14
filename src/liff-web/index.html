@@ -72,7 +72,7 @@
       log( `LINE：${profile.displayName}（${profile.userId}）` );
 
       // 1. 已有 session 就沿用；但要確認是同一個 LINE 帳號
-      let { data: { session } } = await sb.auth.getSession();
+      let { data: { session }} = await sb.auth.getSession();
       if ( session ) {
         const { data: me } = await sb.from( 'users' ).select( 'line_user_id' ).maybeSingle();
         if ( !me || me.line_user_id !== profile.userId ) {

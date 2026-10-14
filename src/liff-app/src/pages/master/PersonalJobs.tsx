@@ -17,15 +17,15 @@ interface Job {
 
 export default function PersonalJobs() {
   const { me } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>();
-  const [error, setError] = useState<string>();
+  const [ jobs, setJobs ] = useState<Job[]>();
+  const [ error, setError ] = useState<string>();
   const today = taipeiNow().date;
-  const [date, setDate] = useState( addDays( today, 1 ));
-  const [start, setStart] = useState( '09:00' );
-  const [end, setEnd] = useState( '10:00' );
-  const [address, setAddress] = useState( '' );
-  const [note, setNote] = useState( '' );
-  const [saving, setSaving] = useState( false );
+  const [ date, setDate ] = useState( addDays( today, 1 ));
+  const [ start, setStart ] = useState( '09:00' );
+  const [ end, setEnd ] = useState( '10:00' );
+  const [ address, setAddress ] = useState( '' );
+  const [ note, setNote ] = useState( '' );
+  const [ saving, setSaving ] = useState( false );
 
   const load = useCallback(() => {
     supabase
@@ -41,8 +41,8 @@ export default function PersonalJobs() {
           setJobs( data as Job[]);
         }
       });
-  }, [me.id]);
-  useEffect( load, [load]);
+  }, [ me.id ]);
+  useEffect( load, [ load ]);
 
   async function add() {
     setError( undefined );
@@ -65,7 +65,7 @@ export default function PersonalJobs() {
         job_end: `${date}T${end}:00+08:00`,
         lat,
         lng,
-        note: [note.trim(), address.trim() && `地點：${address.trim()}`].filter( Boolean ).join( '｜' ) || null,
+        note: [ note.trim(), address.trim() && `地點：${address.trim()}` ].filter( Boolean ).join( '｜' ) || null,
       });
       if ( e ) {
         throw new Error( '新增失敗：' + e.message );
@@ -100,45 +100,45 @@ export default function PersonalJobs() {
       <section className="card">
         <div className="field" style={{ marginTop: 0 }}>
           <label>日期</label>
-          <input className="input" type="date" value={date} min={today} onChange={( e ) => setDate( e.target.value )} />
+          <input className="input" type="date" value={ date } min={ today } onChange={( e ) => setDate( e.target.value )} />
         </div>
         <div className="field two-col">
           <div>
             <label>開始</label>
-            <input className="input" type="time" value={start} onChange={( e ) => setStart( e.target.value )} />
+            <input className="input" type="time" value={ start } onChange={( e ) => setStart( e.target.value )} />
           </div>
           <div>
             <label>結束</label>
-            <input className="input" type="time" value={end} onChange={( e ) => setEnd( e.target.value )} />
+            <input className="input" type="time" value={ end } onChange={( e ) => setEnd( e.target.value )} />
           </div>
         </div>
         <div className="field">
           <label>地點（選填）</label>
-          <input className="input" value={address} placeholder="例：台中市南屯區公益路二段51號"
+          <input className="input" value={ address } placeholder="例：台中市南屯區公益路二段51號"
             onChange={( e ) => setAddress( e.target.value )} />
         </div>
         <div className="field">
           <label>備註（選填）</label>
-          <input className="input" value={note} onChange={( e ) => setNote( e.target.value )} />
+          <input className="input" value={ note } onChange={( e ) => setNote( e.target.value )} />
         </div>
-        {error && <p className="field-error">{error}</p>}
-        <button type="button" className="btn primary block" onClick={add} disabled={saving}>
-          {saving ? '新增中…' : '新增私人行程'}
+        { error && <p className="field-error">{ error }</p> }
+        <button type="button" className="btn primary block" onClick={ add } disabled={ saving }>
+          { saving ? '新增中…' : '新增私人行程' }
         </button>
       </section>
 
       <h2>之後的行程</h2>
-      {!jobs && <p className="muted">載入中…</p>}
-      {jobs?.length === 0 && <p className="muted">目前沒有私人行程。</p>}
+      { !jobs && <p className="muted">載入中…</p> }
+      { jobs?.length === 0 && <p className="muted">目前沒有私人行程。</p> }
       <ul className="list">
-        {jobs?.map(( j ) => {
+        { jobs?.map(( j ) => {
           const s = taipeiParts( j.job_start );
           const e = taipeiParts( j.job_end );
           return (
-            <li key={j.id} className="list-item">
+            <li key={ j.id } className="list-item">
               <div>
-                <strong>{s.m}/{s.d}（{s.wd}）{s.time}–{e.time}</strong>
-                <div className="muted small">{j.note || ( j.lat == null ? '未填地點' : '' )}</div>
+                <strong>{ s.m }/{ s.d }（{ s.wd }）{ s.time }–{ e.time }</strong>
+                <div className="muted small">{ j.note || ( j.lat == null ? '未填地點' : '' )}</div>
               </div>
               <button type="button" className="btn small-btn" onClick={() => remove( j.id )}>刪除</button>
             </li>

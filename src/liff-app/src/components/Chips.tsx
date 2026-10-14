@@ -9,18 +9,18 @@ interface Props<T extends string> {
 
 export default function Chips<T extends string>({ options, value, onChange, allowClear, columns }: Props<T> ) {
   return (
-    <div className="chips" style={columns ? { gridTemplateColumns: `repeat(${columns}, 1fr)` } : undefined}>
-      {options.map(( o ) => {
+    <div className="chips" style={ columns ? { gridTemplateColumns: `repeat(${columns}, 1fr)` } : undefined }>
+      { options.map(( o ) => {
         const selected = o.value === value;
         return (
           <button
-            key={o.value}
+            key={ o.value }
             type="button"
-            className={selected ? 'chip selected' : 'chip'}
-            aria-pressed={selected}
+            className={ selected ? 'chip selected' : 'chip' }
+            aria-pressed={ selected }
             onClick={() => onChange( selected && allowClear ? undefined : o.value )}
           >
-            {o.label}
+            { o.label }
           </button>
         );
       })}

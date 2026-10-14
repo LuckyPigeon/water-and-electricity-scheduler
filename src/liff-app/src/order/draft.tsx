@@ -52,7 +52,7 @@ export interface OrderDraft {
   orderId?: string; // 訂單已建立但預授權還沒成功時記住，重試不會重複建單
 }
 
-const empty: OrderDraft = { address: '', property: {}, media: [] };
+const empty: OrderDraft = { address: '', property: {}, media: []};
 
 interface Ctx {
   draft: OrderDraft;
@@ -66,7 +66,7 @@ function load( key: string ): OrderDraft {
   try {
     const raw = localStorage.getItem( key );
     if ( raw ) {
-      return { ...empty, ...JSON.parse( raw ) };
+      return { ...empty, ...JSON.parse( raw )};
     }
   } catch {
     /* 無痕模式或資料壞掉：用空白草稿 */
@@ -77,7 +77,7 @@ function load( key: string ): OrderDraft {
 export function OrderDraftProvider({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const key = `order-draft:${me.id}`; // 換帳號不會看到別人的草稿
-  const [draft, setDraft] = useState<OrderDraft>(() => load( key ));
+  const [ draft, setDraft ] = useState<OrderDraft>(() => load( key ));
 
   useEffect(() => {
     try {
@@ -85,14 +85,14 @@ export function OrderDraftProvider({ children }: { children: ReactNode }) {
     } catch {
       /* 存不了就算了，只是少了續填功能 */
     }
-  }, [key, draft]);
+  }, [ key, draft ]);
 
   const value: Ctx = {
     draft,
-    update: ( patch ) => setDraft(( d ) => ({ ...d, ...( typeof patch === 'function' ? patch( d ) : patch ) })),
+    update: ( patch ) => setDraft(( d ) => ({ ...d, ...( typeof patch === 'function' ? patch( d ) : patch )})),
     reset: () => setDraft( empty ),
   };
-  return <DraftContext.Provider value={value}>{children}</DraftContext.Provider>;
+  return <DraftContext.Provider value={ value }>{ children }</DraftContext.Provider>;
 }
 
 export function useDraft(): Ctx {

@@ -14,14 +14,14 @@ export default function StepConfirm() {
   const navigate = useNavigate();
   const { draft, update, reset } = useDraft();
   const categories = useCategories();
-  const [agreed, setAgreed] = useState( false );
-  const [submitting, setSubmitting] = useState( false );
-  const [error, setError] = useState<string>();
-  const [doneId, setDoneId] = useState<string>();
+  const [ agreed, setAgreed ] = useState( false );
+  const [ submitting, setSubmitting ] = useState( false );
+  const [ error, setError ] = useState<string>();
+  const [ doneId, setDoneId ] = useState<string>();
 
   // 送出成功：草稿已清空，直接去完成頁（要放在下面的檢查之前，否則會被導回步驟 1）
   if ( doneId ) {
-    return <Navigate to={`/orders/${doneId}`} replace />;
+    return <Navigate to={ `/orders/${doneId}` } replace />;
   }
 
   if ( !draft.geo || !draft.district ) {
@@ -100,17 +100,17 @@ export default function StepConfirm() {
 
   return (
     <div className="page with-footer">
-      <StepHeader step={3} />
+      <StepHeader step={ 3 } />
 
       <section className="summary">
-        <Row label="修繕項目" value={categoryName} />
-        {draft.description && <Row label="問題描述" value={draft.description} />}
-        <Row label="地址" value={geo.formatted} />
-        <Row label="房屋" value={propertyText} />
-        <Row label="照片／影片" value={[photos && `照片 ${photos} 張`, videos && `影片 ${videos} 支`].filter( Boolean ).join( '、' )} />
-        <Row label="預約時段" value={formatSlot( slot )} strong />
-        {/* 訂單已建立（只差預授權）時不能再改內容，避免改了卻沒寫進訂單 */}
-        {!draft.orderId && (
+        <Row label="修繕項目" value={ categoryName } />
+        { draft.description && <Row label="問題描述" value={ draft.description } /> }
+        <Row label="地址" value={ geo.formatted } />
+        <Row label="房屋" value={ propertyText } />
+        <Row label="照片／影片" value={[ photos && `照片 ${photos} 張`, videos && `影片 ${videos} 支` ].filter( Boolean ).join( '、' )} />
+        <Row label="預約時段" value={ formatSlot( slot )} strong />
+        { /* 訂單已建立（只差預授權）時不能再改內容，避免改了卻沒寫進訂單 */ }
+        { !draft.orderId && (
           <button type="button" className="link-btn" onClick={() => navigate( '/order/new' )}>
             修改內容
           </button>
@@ -120,10 +120,10 @@ export default function StepConfirm() {
       <section className="field">
         <label>付款與規則</label>
         <div className="preauth">
-          <div className="preauth-amount">預授權 ${PREAUTH_AMOUNT}</div>
+          <div className="preauth-amount">預授權 ${ PREAUTH_AMOUNT }</div>
           <div className="small">
             只是暫時鎖定信用卡額度，<strong>正常完工不會扣款</strong>，完工後立即取消（額度釋放時間依發卡銀行而定）。
-            {IS_MOCK && <span className="mock-tag">測試期間為模擬，不會真的鎖定或扣款</span>}
+            { IS_MOCK && <span className="mock-tag">測試期間為模擬，不會真的鎖定或扣款</span> }
           </div>
         </div>
 
@@ -133,18 +133,18 @@ export default function StepConfirm() {
             排程後通知，請依整個時段安排請假或空閒時間。
           </li>
           <li>
-            <strong>取消：</strong>預約日前一晚 21:00 前取消免費；21:00 後（含當天）取消收取 ${PREAUTH_AMOUNT}。
+            <strong>取消：</strong>預約日前一晚 21:00 前取消免費；21:00 後（含當天）取消收取 ${ PREAUTH_AMOUNT }。
           </li>
           <li>
-            <strong>聯絡不到：</strong>師傅到場後聯絡不到您，視同取消並收取 ${PREAUTH_AMOUNT}
+            <strong>聯絡不到：</strong>師傅到場後聯絡不到您，視同取消並收取 ${ PREAUTH_AMOUNT }
             出車費（不論原因，因為師傅已經出車）。
           </li>
           <li>
             <strong>師傅無法前往：</strong>我們會通知您選擇撤單或改期，不收任何費用；若在預約時段開始前未回覆，視同撤單，預授權立即解除。
           </li>
           <li>
-            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${PLATFORM_FEE}
-            {PLATFORM_FEE === 0 && '（測試期間免收）'}。
+            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${ PLATFORM_FEE }
+            { PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>
           <li>
             <strong>照片／影片：</strong>只用於這筆服務（師傅評估、雙方證明、處理糾紛），平台不公開、不用於行銷或 AI
@@ -156,16 +156,16 @@ export default function StepConfirm() {
         </ul>
 
         <label className="agree">
-          <input type="checkbox" checked={agreed} onChange={( e ) => setAgreed( e.target.checked )} />
+          <input type="checkbox" checked={ agreed } onChange={( e ) => setAgreed( e.target.checked )} />
           <span>我已閱讀並同意以上規則</span>
         </label>
       </section>
 
-      {error && <p className="field-error">{error}</p>}
+      { error && <p className="field-error">{ error }</p> }
 
       <footer className="footer-bar">
-        <button type="button" className="btn primary block" onClick={submit} disabled={!agreed || submitting}>
-          {submitting ? '送出中…' : agreed ? `同意並預授權 $${PREAUTH_AMOUNT}，送出預約` : '請先勾選同意規則'}
+        <button type="button" className="btn primary block" onClick={ submit } disabled={ !agreed || submitting }>
+          { submitting ? '送出中…' : agreed ? `同意並預授權 $${PREAUTH_AMOUNT}，送出預約` : '請先勾選同意規則' }
         </button>
       </footer>
     </div>
@@ -175,8 +175,8 @@ export default function StepConfirm() {
 function Row({ label, value, strong }: { label: string; value?: string; strong?: boolean }) {
   return (
     <div className="summary-row">
-      <span className="muted">{label}</span>
-      <span className={strong ? 'strong' : undefined}>{value || '—'}</span>
+      <span className="muted">{ label }</span>
+      <span className={ strong ? 'strong' : undefined }>{ value || '—' }</span>
     </div>
   );
 }

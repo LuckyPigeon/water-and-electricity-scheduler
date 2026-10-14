@@ -23,7 +23,7 @@
 ## 程式
 
 - 前端：`src/liff-app`（Vite＋React＋TypeScript）。改完先 `npm run build`、`npm run lint`（在 `src/liff-app` 執行；ESLint 檢查整個 `src/`，含 Edge Functions 與 HTML 裡的 `<script>`，oxlint 管 React）；風格問題可先 `npm run lint:fix` 自動修。
-- 程式風格（`src/liff-app/eslint.config.js`）：2 格縮排；單引號（JSX 屬性雙引號）；加分號；多行物件／陣列加尾逗號；每行 120 字（字串、註解不算）；`if`／`for`／`while` 一律加大括號且本體換行；一行一個敘述；括號內側一律留空格 `if ( x ) {`、`foo( x )`、`( a ) => …`，只有緊鄰另一個括號或空括號時不加：`foo(() => …)`、`foo({ a })`、`setOrder(( a ) ?? b )`、`foo()`（`@stylistic/space-in-parens`）。整個 repo 的程式碼（前端、Edge Functions、HTML 測試頁）都用這套風格。
+- 程式風格（`src/liff-app/eslint.config.js`）：2 格縮排；單引號（JSX 屬性雙引號）；加分號；多行物件／陣列加尾逗號；每行 120 字（字串、註解不算）；`if`／`for`／`while` 一律加大括號且本體換行；一行一個敘述；`()`、`[]`、`{}` 內側一律留空格 `if ( x ) {`、`foo( x )`、`[ a, b ]`、`{ a: 1 }`、`m[ 1 ]`、JSX `step={ 2 }`；兩個括號緊鄰（不分種類）或空括號不留：`foo({ a })`、`[{ a }]`、`Number( m[ 1 ])`、`f( 1 )}`、`foo()`、`[]`（自訂規則 `eslint-rules/bracket-spacing.js`）。整個 repo 的程式碼（前端、Edge Functions、HTML 測試頁）都用這套風格。
 - 資料庫：`src/supabase/0xx_*.sql` 依編號累加；已上線的資料庫要補跑的變更另開新編號檔，並在 `Supabase_建置步驟.md` 註明。使用者在 Supabase SQL Editor 手動執行。
 - Edge Functions：`src/supabase/functions/*`，使用者在 Supabase Dashboard 貼上部署。
 - 時間一律以台北時間計算（`Asia/Taipei`），不要依賴裝置時區。

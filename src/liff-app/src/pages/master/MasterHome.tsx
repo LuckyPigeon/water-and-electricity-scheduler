@@ -19,18 +19,18 @@ interface Row {
 export default function MasterHome() {
   const { me } = useAuth();
   const categories = useCategories();
-  const [offers, setOffers] = useState<( Row & { deadline_at: string | null })[]>();
-  const [accepted, setAccepted] = useState<Row[]>();
-  const [hasProfile, setHasProfile] = useState<boolean>();
-  const [error, setError] = useState<string>();
+  const [ offers, setOffers ] = useState<( Row & { deadline_at: string | null })[]>();
+  const [ accepted, setAccepted ] = useState<Row[]>();
+  const [ hasProfile, setHasProfile ] = useState<boolean>();
+  const [ error, setError ] = useState<string>();
 
   useEffect(() => {
     const cols = 'id, category, district, slot_start, slot_end, status, master_cancelled_at';
     ( async () => {
-      const [p, o, a] = await Promise.all([
+      const [ p, o, a ] = await Promise.all([
         supabase.from( 'master_profiles' ).select( 'user_id' ).eq( 'user_id', me.id ).maybeSingle(),
         supabase.from( 'dispatch_offers' ).select( 'order_id, deadline_at' ).eq( 'master_id', me.id ).eq( 'response', 'pending' ),
-        supabase.from( 'orders' ).select( cols ).eq( 'assigned_master_id', me.id ).in( 'status', ['accepted', 'scheduled'])
+        supabase.from( 'orders' ).select( cols ).eq( 'assigned_master_id', me.id ).in( 'status', [ 'accepted', 'scheduled' ])
           .gte( 'slot_end', new Date().toISOString()).order( 'slot_start' ),
       ]);
       if ( p.error || o.error || a.error ) {
@@ -48,9 +48,9 @@ export default function MasterHome() {
         throw new Error( e.message );
       }
       const deadlineOf = ( id: string ) => o.data!.find(( x ) => x.order_id === id )?.deadline_at ?? null;
-      setOffers(( data as Row[]).map(( r ) => ({ ...r, deadline_at: deadlineOf( r.id ) })));
+      setOffers(( data as Row[]).map(( r ) => ({ ...r, deadline_at: deadlineOf( r.id )})));
     })().catch(( e: Error ) => setError( e.message ));
-  }, [me.id]);
+  }, [ me.id ]);
 
   const catName = ( code: string ) => categories.data?.find(( c ) => c.code === code )?.name ?? code;
 
@@ -68,8 +68,8 @@ export default function MasterHome() {
     <div className="page">
       <Link to="/" className="link-btn">‹ 首頁</Link>
       <h1>師傅專區</h1>
-      {error && <p className="err">{error}</p>}
-      {hasProfile === false && (
+      { error && <p className="err">{ error }</p> }
+      { hasProfile === false && (
         <p className="geo-warn">還沒有填師傅設定，填好服務區域、技能、出發地點與可接時段後才會收到派單。</p>
       )}
       <div className="pick-row">
@@ -78,16 +78,16 @@ export default function MasterHome() {
       </div>
 
       <h2>待回覆的派單</h2>
-      {!offers && <p className="muted">載入中…</p>}
-      {offers?.length === 0 && <p className="muted">目前沒有待回覆的派單。</p>}
+      { !offers && <p className="muted">載入中…</p> }
+      { offers?.length === 0 && <p className="muted">目前沒有待回覆的派單。</p> }
       <ul className="list">
-        {offers?.map(( o ) => (
-          <li key={o.id}>
-            <Link className="list-item link" to={`/offers/${o.id}`}>
+        { offers?.map(( o ) => (
+          <li key={ o.id }>
+            <Link className="list-item link" to={ `/offers/${o.id}` }>
               <div>
-                <strong>{catName( o.category )}｜{o.district}</strong>
-                <div className="small">{slotText( o.slot_start, o.slot_end )}</div>
-                {o.deadline_at && <div className="small warn-text">請在 {shortTime( o.deadline_at )} 前回覆</div>}
+                <strong>{ catName( o.category )}｜{ o.district }</strong>
+                <div className="small">{ slotText( o.slot_start, o.slot_end )}</div>
+                { o.deadline_at && <div className="small warn-text">請在 { shortTime( o.deadline_at )} 前回覆</div> }
               </div>
               <span aria-hidden>›</span>
             </Link>
@@ -96,16 +96,16 @@ export default function MasterHome() {
       </ul>
 
       <h2>已接的單</h2>
-      {!accepted && <p className="muted">載入中…</p>}
-      {accepted?.length === 0 && <p className="muted">目前沒有已接的單。</p>}
+      { !accepted && <p className="muted">載入中…</p> }
+      { accepted?.length === 0 && <p className="muted">目前沒有已接的單。</p> }
       <ul className="list">
-        {accepted?.map(( o ) => (
-          <li key={o.id}>
-            <Link className="list-item link" to={`/offers/${o.id}`}>
+        { accepted?.map(( o ) => (
+          <li key={ o.id }>
+            <Link className="list-item link" to={ `/offers/${o.id}` }>
               <div>
-                <strong>{catName( o.category )}｜{o.district}</strong>
-                <div className="small">{slotText( o.slot_start, o.slot_end )}</div>
-                {o.master_cancelled_at && <div className="small warn-text">已回報無法前往</div>}
+                <strong>{ catName( o.category )}｜{ o.district }</strong>
+                <div className="small">{ slotText( o.slot_start, o.slot_end )}</div>
+                { o.master_cancelled_at && <div className="small warn-text">已回報無法前往</div> }
               </div>
               <span aria-hidden>›</span>
             </Link>

@@ -1,5 +1,5 @@
 // 顯示用的時間格式：一律台北時間，不受手機時區影響
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEKDAYS = [ '日', '一', '二', '三', '四', '五', '六' ];
 const SLOT_NAME: Record<string, string> = { '09': '上午', '13': '下午', '18': '晚上' };
 
 export interface TaipeiParts {
@@ -15,16 +15,16 @@ export function taipeiParts( iso: string | Date ): TaipeiParts {
     timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format( typeof iso === 'string' ? new Date( iso ) : iso ); // 2026-10-14, 13:00
-  const [date, time] = f.split( ', ' );
-  const [y, m, d] = date.split( '-' ).map( Number );
-  return { date, time, m, d, wd: WEEKDAYS[new Date( Date.UTC( y, m - 1, d )).getUTCDay()] };
+  const [ date, time ] = f.split( ', ' );
+  const [ y, m, d ] = date.split( '-' ).map( Number );
+  return { date, time, m, d, wd: WEEKDAYS[ new Date( Date.UTC( y, m - 1, d )).getUTCDay()]};
 }
 
 // timestamptz → 「10/14（三）下午 13:00–17:00」
 export function slotText( start: string, end: string ): string {
   const s = taipeiParts( start );
   const e = taipeiParts( end );
-  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[s.time.slice( 0, 2 )] ?? ''} ${s.time}–${e.time}`;
+  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[ s.time.slice( 0, 2 )] ?? ''} ${s.time}–${e.time}`;
 }
 
 // 「10/14 13:05」；今天只顯示時間

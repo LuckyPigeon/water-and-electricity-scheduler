@@ -26,13 +26,13 @@ const SLOT_CODE: Record<string, string> = { '09': 'morning', '13': 'afternoon', 
 
 export default function Reschedule() {
   const { id } = useParams();
-  const [order, setOrder] = useState<Order | null>();
-  const [lastDate, setLastDate] = useState<string>();
-  const [slot, setSlot] = useState<PickedSlot>();
-  const [busy, setBusy] = useState( false );
-  const [error, setError] = useState<string>();
-  const [done, setDone] = useState<'rescheduled' | 'withdrawn'>();
-  const [confirmWithdraw, setConfirmWithdraw] = useState( false );
+  const [ order, setOrder ] = useState<Order | null>();
+  const [ lastDate, setLastDate ] = useState<string>();
+  const [ slot, setSlot ] = useState<PickedSlot>();
+  const [ busy, setBusy ] = useState( false );
+  const [ error, setError ] = useState<string>();
+  const [ done, setDone ] = useState<'rescheduled' | 'withdrawn'>();
+  const [ confirmWithdraw, setConfirmWithdraw ] = useState( false );
 
   useEffect(() => {
     Promise.all([
@@ -40,17 +40,17 @@ export default function Reschedule() {
         .select( 'id, category, district, lat, lng, slot_start, slot_end, status, needs_reschedule_at' )
         .eq( 'id', id! ).maybeSingle(),
       supabase.rpc( 'preauth_last_date', { p_order_id: id }),
-    ]).then(([o, d]) => {
+    ]).then(([ o, d ]) => {
       if ( o.error && o.error.code !== '22P02' ) {
         return setError( '載入失敗，請稍後再試' );
       }
       setOrder(( o.data as Order ) ?? null );
       setLastDate(( d.data as string ) ?? undefined );
     });
-  }, [id]);
+  }, [ id ]);
 
   if ( error && order === undefined ) {
-    return <div className="page"><p className="err">{error}</p></div>;
+    return <div className="page"><p className="err">{ error }</p></div>;
   }
   if ( order === undefined ) {
     return <div className="center muted">載入中…</div>;
@@ -68,13 +68,13 @@ export default function Reschedule() {
     return (
       <div className="page">
         <div className="done-icon">✓</div>
-        <h1 className="center-text">{done === 'rescheduled' ? '已改時段' : '已取消預約'}</h1>
+        <h1 className="center-text">{ done === 'rescheduled' ? '已改時段' : '已取消預約' }</h1>
         <p className="center-text muted">
-          {done === 'rescheduled'
+          { done === 'rescheduled'
             ? `新時段：${slot ? slotText( slot.start, slot.end ) : ''}。系統正在重新為您媒合師傅，師傅接單後會用 LINE 通知您。`
-            : '不收任何費用，預授權已解除（額度釋放時間依發卡銀行而定）。'}
+            : '不收任何費用，預授權已解除（額度釋放時間依發卡銀行而定）。' }
         </p>
-        <Link className="btn primary block" to={`/orders/${order.id}`}>查看訂單</Link>
+        <Link className="btn primary block" to={ `/orders/${order.id}` }>查看訂單</Link>
       </div>
     );
   }
@@ -84,9 +84,9 @@ export default function Reschedule() {
       <div className="page">
         <h2>這筆訂單目前不需要改時段</h2>
         <p className="muted">
-          {order.status === 'cancelled' ? '這筆預約已取消。' : '可能已經改過時段，或已有師傅接單。'}
+          { order.status === 'cancelled' ? '這筆預約已取消。' : '可能已經改過時段，或已有師傅接單。' }
         </p>
-        <Link className="btn block" to={`/orders/${order.id}`}>查看訂單</Link>
+        <Link className="btn block" to={ `/orders/${order.id}` }>查看訂單</Link>
       </div>
     );
   }
@@ -125,36 +125,36 @@ export default function Reschedule() {
     <div className="page with-footer">
       <h1>改時段或取消</h1>
       <div className="geo-warn">
-        您選的 <strong>{slotText( order.slot_start, order.slot_end )}</strong> 目前沒有師傅排得進去。
+        您選的 <strong>{ slotText( order.slot_start, order.slot_end )}</strong> 目前沒有師傅排得進去。
         請改選其他時段，或取消預約（不收任何費用）。若在原時段開始前沒有回覆，系統會自動取消並解除預授權。
       </div>
 
       <SlotPicker
-        district={order.district}
-        category={order.category}
-        lat={order.lat}
-        lng={order.lng}
-        value={slot}
+        district={ order.district }
+        category={ order.category }
+        lat={ order.lat }
+        lng={ order.lng }
+        value={ slot }
         onChange={( s ) => {
           setSlot( s );
           setError( undefined );
         }}
-        lastDate={lastDate}
-        exclude={{ date: orig.date, code: SLOT_CODE[orig.time.slice( 0, 2 )] ?? '' }}
+        lastDate={ lastDate }
+        exclude={{ date: orig.date, code: SLOT_CODE[ orig.time.slice( 0, 2 )] ?? '' }}
       />
-      {lastDate && (
-        <p className="muted small">預授權有效期限內才能改（{Number( lastDate.slice( 5, 7 ))}/{Number( lastDate.slice( 8 ))} 以前），沿用原本的預授權。</p>
+      { lastDate && (
+        <p className="muted small">預授權有效期限內才能改（{ Number( lastDate.slice( 5, 7 ))}/{ Number( lastDate.slice( 8 ))} 以前），沿用原本的預授權。</p>
       )}
 
-      {error && <p className="field-error">{error}</p>}
+      { error && <p className="field-error">{ error }</p> }
 
       <section className="field">
-        {confirmWithdraw ? (
+        { confirmWithdraw ? (
           <div className="card">
             <p style={{ marginTop: 0 }}>確定要取消這筆預約嗎？不收任何費用，預授權會立即解除。</p>
             <div className="pick-row">
-              <button type="button" className="btn" onClick={() => setConfirmWithdraw( false )} disabled={busy}>不要</button>
-              <button type="button" className="btn danger" onClick={withdraw} disabled={busy}>確定取消</button>
+              <button type="button" className="btn" onClick={() => setConfirmWithdraw( false )} disabled={ busy }>不要</button>
+              <button type="button" className="btn danger" onClick={ withdraw } disabled={ busy }>確定取消</button>
             </div>
           </div>
         ) : (
@@ -165,8 +165,8 @@ export default function Reschedule() {
       </section>
 
       <footer className="footer-bar">
-        <button type="button" className="btn primary block" onClick={reschedule} disabled={busy || !slot}>
-          {busy ? '處理中…' : slot ? `改到 ${slotText( slot.start, slot.end )}` : '請選擇新時段'}
+        <button type="button" className="btn primary block" onClick={ reschedule } disabled={ busy || !slot }>
+          { busy ? '處理中…' : slot ? `改到 ${slotText( slot.start, slot.end )}` : '請選擇新時段' }
         </button>
       </footer>
     </div>

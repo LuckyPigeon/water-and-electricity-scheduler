@@ -70,7 +70,7 @@ export async function slotAvailability( args: {
   }
   const out: Record<string, boolean> = {};
   for ( const r of ( data ?? []) as { slot_code: string; available: boolean }[]) {
-    out[r.slot_code] = r.available;
+    out[ r.slot_code ] = r.available;
   }
   return out;
 }

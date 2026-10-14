@@ -22,21 +22,21 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/order/new" element={<OrderLayout />}>
-            <Route index element={<StepInfo />} />
-            <Route path="media" element={<StepMedia />} />
-            <Route path="slot" element={<StepSlot />} />
-            <Route path="confirm" element={<StepConfirm />} />
+          <Route path="/" element={ <Home /> } />
+          <Route path="/order/new" element={ <OrderLayout /> }>
+            <Route index element={ <StepInfo /> } />
+            <Route path="media" element={ <StepMedia /> } />
+            <Route path="slot" element={ <StepSlot /> } />
+            <Route path="confirm" element={ <StepConfirm /> } />
           </Route>
-          <Route path="/orders/:id" element={<OrderDone />} />
-          <Route path="/orders/:id/reschedule" element={<Reschedule />} />
-          <Route path="/master" element={<MasterHome />} />
-          <Route path="/master/settings" element={<MasterSettings />} />
-          <Route path="/master/jobs" element={<PersonalJobs />} />
-          <Route path="/offers/:id" element={<OfferPage />} />
-          <Route path="/admin/dispatch" element={<AdminDispatch />} />
-          <Route path="*" element={<NotFound />} />
+          <Route path="/orders/:id" element={ <OrderDone /> } />
+          <Route path="/orders/:id/reschedule" element={ <Reschedule /> } />
+          <Route path="/master" element={ <MasterHome /> } />
+          <Route path="/master/settings" element={ <MasterSettings /> } />
+          <Route path="/master/jobs" element={ <PersonalJobs /> } />
+          <Route path="/offers/:id" element={ <OfferPage /> } />
+          <Route path="/admin/dispatch" element={ <AdminDispatch /> } />
+          <Route path="*" element={ <NotFound /> } />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

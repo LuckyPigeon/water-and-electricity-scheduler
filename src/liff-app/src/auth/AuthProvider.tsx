@@ -13,7 +13,7 @@ const AuthContext = createContext<ReadyAuth | null>( null );
 
 // 登入完成才渲染 children，頁面裡可以直接假設已登入
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const [ state, setState ] = useState<AuthState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(( e: unknown ) => {
         if ( !cancelled ) {
-          setState({ status: 'error', message: e instanceof Error ? e.message : String( e ) });
+          setState({ status: 'error', message: e instanceof Error ? e.message : String( e )});
         }
       });
     return () => {
@@ -41,12 +41,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return (
       <div className="page">
         <h2>登入失敗</h2>
-        <p className="err">{state.message}</p>
+        <p className="err">{ state.message }</p>
         <button className="btn" onClick={() => window.location.reload()}>重新整理</button>
       </div>
     );
   }
-  return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={ state }>{ children }</AuthContext.Provider>;
 }
 
 export function useAuth(): ReadyAuth {

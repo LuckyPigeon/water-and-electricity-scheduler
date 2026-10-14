@@ -34,7 +34,7 @@ const ALLOWED_ORIGINS = ( Deno.env.get( 'ALLOWED_ORIGINS' ) ?? '' )
 function corsHeaders( origin: string | null ): Record<string, string> {
   let allow = '*';
   if ( ALLOWED_ORIGINS.length > 0 ) {
-    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[0];
+    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[ 0 ];
   }
   return {
     'Access-Control-Allow-Origin': allow,
@@ -51,7 +51,7 @@ function json( body: unknown, status: number, cors: Record<string, string> ): Re
   });
 }
 
-type Component = { long_name: string; short_name: string; types: string[] };
+type Component = { long_name: string; short_name: string; types: string[]};
 type GoogleResult = {
   formatted_address: string;
   place_id: string;
@@ -97,7 +97,7 @@ function pick( r: GoogleResult ) {
     city,
     district,
     place_id: r.place_id,
-    precise: ['ROOFTOP', 'RANGE_INTERPOLATED'].includes( r.geometry.location_type ),
+    precise: [ 'ROOFTOP', 'RANGE_INTERPOLATED' ].includes( r.geometry.location_type ),
   };
 }
 
@@ -142,10 +142,10 @@ Deno.serve( async ( req: Request ) => {
     const results = data.results as GoogleResult[];
     const best = results.find(( r ) =>
       r.address_components.some(( c ) => c.types.includes( 'street_number' )),
-    ) ?? results[0];
+    ) ?? results[ 0 ];
 
     return json( pick( best ), 200, cors );
   } catch ( e ) {
-    return json({ error: 'unexpected', detail: String( e ) }, 500, cors );
+    return json({ error: 'unexpected', detail: String( e )}, 500, cors );
   }
 });

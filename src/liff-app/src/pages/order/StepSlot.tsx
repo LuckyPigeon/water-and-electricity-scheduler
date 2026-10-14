@@ -13,10 +13,10 @@ import { useDraft } from '../../order/draft';
 export default function StepSlot() {
   const navigate = useNavigate();
   const { draft, update } = useDraft();
-  const [checking, setChecking] = useState( false );
-  const [error, setError] = useState<string>();
+  const [ checking, setChecking ] = useState( false );
+  const [ error, setError ] = useState<string>();
   // 草稿裡的日期已經過了可預約範圍（例如隔天才回來繼續填）→ 當作沒選
-  const [slot, setSlot] = useState<PickedSlot | undefined>(() =>
+  const [ slot, setSlot ] = useState<PickedSlot | undefined>(() =>
     draft.slot && bookableDates().dates.some(( d ) => d.date === draft.slot!.date ) ? draft.slot : undefined,
   );
 
@@ -56,7 +56,7 @@ export default function StepSlot() {
 
   return (
     <div className="page with-footer">
-      <StepHeader step={2} />
+      <StepHeader step={ 2 } />
 
       <div className="info-box">
         <strong>保證師傅在您選的時段內抵達。</strong>
@@ -65,22 +65,22 @@ export default function StepSlot() {
       </div>
 
       <SlotPicker
-        district={draft.district}
-        category={draft.category}
-        lat={draft.geo.lat}
-        lng={draft.geo.lng}
-        value={slot}
+        district={ draft.district }
+        category={ draft.category }
+        lat={ draft.geo.lat }
+        lng={ draft.geo.lng }
+        value={ slot }
         onChange={( s ) => {
           setSlot( s );
           setError( undefined );
         }}
       />
 
-      {error && <p className="field-error">{error}</p>}
+      { error && <p className="field-error">{ error }</p> }
 
       <footer className="footer-bar">
-        <button type="button" className="btn primary block" onClick={next} disabled={checking || !slot}>
-          {checking ? '確認時段中…' : '下一步：確認預約'}
+        <button type="button" className="btn primary block" onClick={ next } disabled={ checking || !slot }>
+          { checking ? '確認時段中…' : '下一步：確認預約' }
         </button>
       </footer>
     </div>

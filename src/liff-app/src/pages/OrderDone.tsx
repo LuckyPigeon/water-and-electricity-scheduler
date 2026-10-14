@@ -41,10 +41,10 @@ const PAYMENT_TEXT: Record<string, string> = {
 export default function OrderDone() {
   const { id } = useParams();
   // undefined：載入中；null：查無此單；物件：查到
-  const [order, setOrder] = useState<OrderRow | null>();
+  const [ order, setOrder ] = useState<OrderRow | null>();
   // 網路斷線或伺服器錯誤，和「查無此單」分開，避免案主以為訂單不見了
-  const [loadError, setLoadError] = useState( false );
-  const [reloadKey, setReloadKey] = useState( 0 );
+  const [ loadError, setLoadError ] = useState( false );
+  const [ reloadKey, setReloadKey ] = useState( 0 );
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +71,7 @@ export default function OrderDone() {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadKey]);
+  }, [ id, reloadKey ]);
 
   const retry = () => {
     setLoadError( false );
@@ -84,7 +84,7 @@ export default function OrderDone() {
       <div className="page">
         <h2>載入失敗</h2>
         <p className="muted">可能是網路不穩，您的預約不受影響，請稍後再試。</p>
-        <button className="btn" onClick={retry}>重新載入</button>
+        <button className="btn" onClick={ retry }>重新載入</button>
       </div>
     );
   }
@@ -102,42 +102,42 @@ export default function OrderDone() {
 
   return (
     <div className="page">
-      {order.needs_reschedule_at ? (
+      { order.needs_reschedule_at ? (
         <>
           <h1 className="center-text">請改選時段</h1>
           <p className="center-text muted">您選的時段目前沒有師傅排得進去，請改時段或取消（不收費）。</p>
-          <Link className="btn primary block" to={`/orders/${order.id}/reschedule`}>改時段或取消</Link>
+          <Link className="btn primary block" to={ `/orders/${order.id}/reschedule` }>改時段或取消</Link>
         </>
       ) : (
         <>
-          <div className="done-icon">{order.status === 'cancelled' ? '✕' : '✓'}</div>
-          <h1 className="center-text">{STATUS_TITLE[order.status] ?? '預約已送出'}</h1>
-          <p className="center-text muted">{STATUS_TEXT[order.status] ?? ''}</p>
+          <div className="done-icon">{ order.status === 'cancelled' ? '✕' : '✓' }</div>
+          <h1 className="center-text">{ STATUS_TITLE[ order.status ] ?? '預約已送出' }</h1>
+          <p className="center-text muted">{ STATUS_TEXT[ order.status ] ?? '' }</p>
         </>
       )}
 
       <section className="summary">
         <div className="summary-row">
           <span className="muted">預約時段</span>
-          <span className="strong">{slotText( order.slot_start, order.slot_end )}</span>
+          <span className="strong">{ slotText( order.slot_start, order.slot_end )}</span>
         </div>
         <div className="summary-row">
           <span className="muted">地址</span>
-          <span>{order.address}</span>
+          <span>{ order.address }</span>
         </div>
         <div className="summary-row">
           <span className="muted">預授權</span>
-          <span>{PAYMENT_TEXT[order.payment_status] ?? order.payment_status}</span>
+          <span>{ PAYMENT_TEXT[ order.payment_status ] ?? order.payment_status }</span>
         </div>
         <div className="summary-row">
           <span className="muted">訂單編號</span>
-          <span className="small">{order.id.slice( 0, 8 ).toUpperCase()}</span>
+          <span className="small">{ order.id.slice( 0, 8 ).toUpperCase()}</span>
         </div>
       </section>
 
       <p className="muted small">確切抵達時間會在預約日前一晚 21:00 後通知您。預約日前一晚 21:00 前取消免費。</p>
 
-      {liff.isInClient() ? (
+      { liff.isInClient() ? (
         <button type="button" className="btn primary block" onClick={() => liff.closeWindow()}>
           完成
         </button>

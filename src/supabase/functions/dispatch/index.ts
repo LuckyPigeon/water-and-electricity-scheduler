@@ -53,7 +53,7 @@ const ALLOWED_ORIGINS = ( Deno.env.get( 'ALLOWED_ORIGINS' ) ?? '' )
 function corsHeaders( origin: string | null ): Record<string, string> {
   let allow = '*';
   if ( ALLOWED_ORIGINS.length > 0 ) {
-    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[0];
+    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[ 0 ];
   }
   return {
     'Access-Control-Allow-Origin': allow,
@@ -79,7 +79,7 @@ class HttpError extends Error {
 Deno.serve( async ( req: Request ) => {
   const cors = corsHeaders( req.headers.get( 'origin' ));
   const json = ( body: unknown, status = 200 ) =>
-    new Response( JSON.stringify( body ), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+    new Response( JSON.stringify( body ), { status, headers: { ...cors, 'Content-Type': 'application/json' }});
 
   if ( req.method === 'OPTIONS' ) {
     return new Response( 'ok', { headers: cors });
@@ -123,7 +123,7 @@ Deno.serve( async ( req: Request ) => {
       return json({ error: e.code, detail: e.message }, e.status );
     }
     console.error( e );
-    return json({ error: 'unexpected', detail: String( e ) }, 500 );
+    return json({ error: 'unexpected', detail: String( e )}, 500 );
   }
 });
 
@@ -182,9 +182,9 @@ interface DispatchResult {
 async function dispatchOrder( orderId: string ) {
   const r = await rpc<DispatchResult>( 'dispatch_next', { p_order_id: orderId });
   if ( r.outcome === 'offered' && r.master_line_user_id ) {
-    await push( r.master_line_user_id, [offerFlex( orderId, r )]);
+    await push( r.master_line_user_id, [ offerFlex( orderId, r )]);
   } else if ( r.outcome === 'no_candidate' && r.customer_line_user_id ) {
-    await push( r.customer_line_user_id, [rescheduleFlex( orderId, r.slot_start!, r.slot_end! )]);
+    await push( r.customer_line_user_id, [ rescheduleFlex( orderId, r.slot_start!, r.slot_end! )]);
   }
   return { order_id: orderId, outcome: r.outcome, reason: r.reason };
 }
@@ -251,7 +251,7 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
   } catch ( e ) {
     await rpc( 'record_trial', {
       p_order_id: orderId, p_master: user.id, p_estimated_ok: estimatedOk, p_ors_ok: null,
-      p_duration: duration, p_lengthened: lengthened, p_outcome: 'ors_error', p_detail: { error: String( e ) },
+      p_duration: duration, p_lengthened: lengthened, p_outcome: 'ors_error', p_detail: { error: String( e )},
     });
     return { outcome: 'ors_error' };
   }
@@ -272,7 +272,7 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
     }
     await record( 'accepted' );
     if ( r.customer_line_user_id ) {
-      await push( r.customer_line_user_id, [{ type: 'text', text: acceptedText( payload.order ) }]);
+      await push( r.customer_line_user_id, [{ type: 'text', text: acceptedText( payload.order )}]);
     }
     return { outcome: 'accepted', tentative: trial.tentative };
   }
@@ -298,7 +298,7 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
 // 無法前往（L1）：記錄＋推播管理者
 // ---------------------------------------------------------------------
 async function unable( user: Me, orderId: string, reason: string ) {
-  const r = await rpc<{ outcome: string; admin_line_user_ids?: string[] }>( 'master_unable', {
+  const r = await rpc<{ outcome: string; admin_line_user_ids?: string[]}>( 'master_unable', {
     p_order_id: orderId, p_master: user.id, p_reason: reason,
   });
   if ( r.outcome === 'recorded' ) {
@@ -325,18 +325,18 @@ async function tick() {
     'dispatch_cutoff_sweep', {},
   );
   for ( const c of cut ) {
-    await push( c.customer_line_user_id, [rescheduleFlex( c.order_id, c.slot_start, c.slot_end )]);
+    await push( c.customer_line_user_id, [ rescheduleFlex( c.order_id, c.slot_start, c.slot_end )]);
   }
   result.cutoff = cut.length;
 
   // 2. 逾時改派、待派單補派
-  const ids = [...new Set( await rpc<string[]>( 'dispatch_expire', {}))];
+  const ids = [ ...new Set( await rpc<string[]>( 'dispatch_expire', {}))];
   const dispatched = [];
   for ( const id of ids ) {
     try {
       dispatched.push( await dispatchOrder( id ));
     } catch ( e ) {
-      dispatched.push({ order_id: id, error: String( e ) });
+      dispatched.push({ order_id: id, error: String( e )});
     }
   }
   result.dispatched = dispatched;
@@ -399,16 +399,16 @@ const hhmmOfSec = ( s: number ) =>
   `${String( Math.floor( s / 3600 )).padStart( 2, '0' )}:${String( Math.floor(( s % 3600 ) / 60 )).padStart( 2, '0' )}`;
 
 export function buildOrsProblem( p: TrialPayload, mode: TravelMode ) {
-  const orders = [...p.others, p.order];
+  const orders = [ ...p.others, p.order ];
   const daySec = 24 * 3600;
-  const locations = [[p.start.lng, p.start.lat], ...orders.map(( o ) => [o.lng, o.lat])];
+  const locations = [[ p.start.lng, p.start.lat ], ...orders.map(( o ) => [ o.lng, o.lat ])];
 
   const jobs = orders.map(( o, i ) => ({
     id: i + 1,
-    ...( mode === 'matrix' ? { location_index: i + 1 } : { location: [o.lng, o.lat] }),
+    ...( mode === 'matrix' ? { location_index: i + 1 } : { location: [ o.lng, o.lat ]}),
     setup: p.stop_buffer_min * 60,
     service: boundaryMin( o.duration ) * 60,
-    time_windows: [[secOfDay( p.date, o.slot_start ), secOfDay( p.date, o.slot_end )]],
+    time_windows: [[ secOfDay( p.date, o.slot_start ), secOfDay( p.date, o.slot_end )]],
   }));
 
   const breaks = p.personal
@@ -416,20 +416,20 @@ export function buildOrsProblem( p: TrialPayload, mode: TravelMode ) {
       const buf = j.has_location ? 0 : p.no_location_buffer_min * 60;
       const s = Math.max( 0, secOfDay( p.date, j.start ) - buf );
       const e = Math.min( daySec, secOfDay( p.date, j.end ) + buf );
-      return { id: i + 1, time_windows: [[s, s]], service: Math.max( 0, e - s ) };
+      return { id: i + 1, time_windows: [[ s, s ]], service: Math.max( 0, e - s )};
     })
     .filter(( b ) => b.service > 0 );
 
   const vehicle: Record<string, unknown> = {
     id: 1,
     profile: 'driving-car',
-    ...( mode === 'matrix' ? { start_index: 0 } : { start: [p.start.lng, p.start.lat] }),
-    time_window: [7 * 3600, daySec - 1],
+    ...( mode === 'matrix' ? { start_index: 0 } : { start: [ p.start.lng, p.start.lat ]}),
+    time_window: [ 7 * 3600, daySec - 1 ],
     ...( breaks.length ? { breaks } : {}),
     ...( mode === 'speed_factor' ? { speed_factor: Math.round(( 1 / DRIVE_FACTOR ) * 100 ) / 100 } : {}),
   };
 
-  return { problem: { jobs, vehicles: [vehicle] }, orders, locations };
+  return { problem: { jobs, vehicles: [ vehicle ]}, orders, locations };
 }
 
 async function orsFetch( path: string, body: unknown ) {
@@ -451,16 +451,18 @@ async function orsFetch( path: string, body: unknown ) {
 async function orsTrial( p: TrialPayload, mode: TravelMode ): Promise<TrialResult> {
   const { problem, orders, locations } = buildOrsProblem( p, mode );
   if ( mode === 'matrix' ) {
-    const m = await orsFetch( '/v2/matrix/driving-car', { locations, metrics: ['duration'] });
+    const m = await orsFetch( '/v2/matrix/driving-car', { locations, metrics: [ 'duration' ]});
     const durations = ( m.durations as number[][]).map(( row ) => row.map(( d ) => Math.round( d * DRIVE_FACTOR )));
-    ( problem as Record<string, unknown> ).matrices = { 'driving-car': { durations } };
+    ( problem as Record<string, unknown> ).matrices = { 'driving-car': { durations }};
   }
   const r = await orsFetch( '/optimization', problem );
-  const unassigned = (( r.unassigned ?? []) as { id: number }[]).map(( u ) => orders[u.id - 1]?.id ).filter( Boolean );
-  const steps = ( r.routes?.[0]?.steps ?? []) as { type: string; id?: number; arrival: number }[];
+  const unassigned = (( r.unassigned ?? []) as { id: number }[])
+    .map(( u ) => orders[ u.id - 1 ]?.id )
+    .filter( Boolean );
+  const steps = ( r.routes?.[ 0 ]?.steps ?? []) as { type: string; id?: number; arrival: number }[];
   const tentative = steps
     .filter(( s ) => s.type === 'job' )
-    .map(( s ) => ({ order_id: orders[( s.id ?? 0 ) - 1]?.id, arrival: hhmmOfSec( s.arrival ) }));
+    .map(( s ) => ({ order_id: orders[( s.id ?? 0 ) - 1 ]?.id, arrival: hhmmOfSec( s.arrival )}));
   return { ok: unassigned.length === 0 && ( r.routes?.length ?? 0 ) > 0, unassigned, tentative };
 }
 
@@ -473,18 +475,18 @@ async function orsSelftest() {
     start: { lat: 24.1631, lng: 120.6406 }, // 台中市政府附近
     stop_buffer_min: 10,
     no_location_buffer_min: 30,
-    order: { id: 'b', lat: 24.1505, lng: 120.6845, duration: 45, slot_start: at( '13:00' ), slot_end: at( '17:00' ) }, // 台中車站附近
-    others: [{ id: 'a', lat: 24.1797, lng: 120.6006, duration: 30, slot_start: at( '09:00' ), slot_end: at( '12:00' ) }], // 逢甲附近
+    order: { id: 'b', lat: 24.1505, lng: 120.6845, duration: 45, slot_start: at( '13:00' ), slot_end: at( '17:00' )}, // 台中車站附近
+    others: [{ id: 'a', lat: 24.1797, lng: 120.6006, duration: 30, slot_start: at( '09:00' ), slot_end: at( '12:00' )}], // 逢甲附近
     personal: [{ id: 1, start: at( '12:00' ), end: at( '13:00' ), has_location: false }],
     estimate: { ok: true },
     default_duration: 45,
   };
   const out: Record<string, unknown> = { current_mode: ORS_TRAVEL_MODE };
-  for ( const mode of ['speed_factor', 'matrix'] as TravelMode[]) {
+  for ( const mode of [ 'speed_factor', 'matrix' ] as TravelMode[]) {
     try {
-      out[mode] = { ok: true, result: await orsTrial( p, mode ) };
+      out[ mode ] = { ok: true, result: await orsTrial( p, mode )};
     } catch ( e ) {
-      out[mode] = { ok: false, error: String( e ) };
+      out[ mode ] = { ok: false, error: String( e )};
     }
   }
   return out;
@@ -514,7 +516,7 @@ async function push( to: string, messages: LineMessage[]) {
   }
 }
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEKDAYS = [ '日', '一', '二', '三', '四', '五', '六' ];
 const SLOT_NAME: Record<string, string> = { '09': '上午', '13': '下午', '18': '晚上' };
 
 function taipeiParts( iso: string ) {
@@ -522,16 +524,16 @@ function taipeiParts( iso: string ) {
     timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format( new Date( iso )); // 2026-10-14, 13:00
-  const [d, t] = f.split( ', ' );
-  const [y, m, dd] = d.split( '-' ).map( Number );
-  return { m, d: dd, wd: WEEKDAYS[new Date( Date.UTC( y, m - 1, dd )).getUTCDay()], t };
+  const [ d, t ] = f.split( ', ' );
+  const [ y, m, dd ] = d.split( '-' ).map( Number );
+  return { m, d: dd, wd: WEEKDAYS[ new Date( Date.UTC( y, m - 1, dd )).getUTCDay()], t };
 }
 
 // 10/14（三）下午 13:00–17:00
 export function slotText( start: string, end: string ) {
   const s = taipeiParts( start );
   const e = taipeiParts( end );
-  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[s.t.slice( 0, 2 )] ?? ''} ${s.t}–${e.t}`;
+  return `${s.m}/${s.d}（${s.wd}）${SLOT_NAME[ s.t.slice( 0, 2 )] ?? ''} ${s.t}–${e.t}`;
 }
 
 function deadlineText( iso: string ) {
@@ -565,7 +567,7 @@ function offerFlex( orderId: string, r: DispatchResult ): LineMessage {
         type: 'box', layout: 'vertical',
         contents: [{
           type: 'button', style: 'primary', color: '#06C755',
-          action: { type: 'uri', label: '查看並回覆', uri: liffLink( `/offers/${orderId}` ) },
+          action: { type: 'uri', label: '查看並回覆', uri: liffLink( `/offers/${orderId}` )},
         }],
       },
     },
@@ -595,7 +597,7 @@ function rescheduleFlex( orderId: string, start: string, end: string ): LineMess
         type: 'box', layout: 'vertical',
         contents: [{
           type: 'button', style: 'primary', color: '#06C755',
-          action: { type: 'uri', label: '改時段或取消', uri: liffLink( `/orders/${orderId}/reschedule` ) },
+          action: { type: 'uri', label: '改時段或取消', uri: liffLink( `/orders/${orderId}/reschedule` )},
         }],
       },
     },

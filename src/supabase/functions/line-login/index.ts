@@ -30,7 +30,7 @@ const ALLOWED_ORIGINS = ( Deno.env.get( 'ALLOWED_ORIGINS' ) ?? '' )
 function corsHeaders( origin: string | null ): Record<string, string> {
   let allow = '*';
   if ( ALLOWED_ORIGINS.length > 0 ) {
-    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[0];
+    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[ 0 ];
   }
   return {
     'Access-Control-Allow-Origin': allow,
@@ -60,7 +60,7 @@ Deno.serve( async ( req: Request ) => {
     return await handle( req, cors );
   } catch ( e ) {
     // 任何未預期錯誤也帶 CORS 標頭回傳，前端才看得到錯誤內容
-    return json({ error: 'unexpected', detail: String( e ) }, 500, cors );
+    return json({ error: 'unexpected', detail: String( e )}, 500, cors );
   }
 });
 
@@ -99,7 +99,7 @@ async function handle( req: Request, cors: Record<string, string> ): Promise<Res
     });
     claims = ( await verifyRes.json()) as LineClaims;
   } catch ( e ) {
-    return json({ error: 'line_verify_unreachable', detail: String( e ) }, 502, cors );
+    return json({ error: 'line_verify_unreachable', detail: String( e )}, 502, cors );
   }
   if ( !verifyRes.ok || !claims.sub ) {
     // 常見：IdToken expired（前端應 liff.logout() 後重新 liff.login()）
