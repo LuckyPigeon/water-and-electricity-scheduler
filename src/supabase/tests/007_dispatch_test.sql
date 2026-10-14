@@ -1,147 +1,281 @@
--- 007 派單資料層的本機測試（不是給 Supabase 執行的）。
--- 在本機 Postgres 依序跑 002、003、005、007 後執行：psql -d <db> -f 007_dispatch_test.sql
--- 需要模擬 Supabase 的 auth.uid()、角色 anon／authenticated／service_role（見檔案開頭的資料）。
--- 009 已併入 007，本檔也涵蓋 009（截止撤回的師傅改時段後可再派）。
+-- =====================================================================
+-- 007 派單資料層的自動測試（含已併入的 009）
+-- 執行方式：bash src/supabase/tests/run_tests.sh（會建一個全新的測試資料庫，跑完 002～007、009 再跑本檔）
+-- 不要在 Supabase 執行：會建假帳號、假訂單，還會關掉下單時段檢查。
+--
+-- 每個 check() 比對「實際」與「預期」，不一致就中止並顯示是哪一項；全部通過最後會印「全部通過」。
+-- 時間一律用參數 p_at 傳入（例：'2026-10-13 10:00+08'），不受執行當下時間影響。
 -- 日期固定用 2026/10/13～10/15，所以先關掉下單時段檢查 trigger（那是 003 的規則，不是本檔要測的）。
+-- =====================================================================
 \set ON_ERROR_STOP 1
 \pset pager off
+set client_min_messages = notice;
 alter table orders disable trigger trg_orders_validate_booking;
--- ids
-insert into auth.users (id) values
- ('00000000-0000-0000-0000-00000000000c'),('00000000-0000-0000-0000-0000000000a1'),
- ('00000000-0000-0000-0000-0000000000a2'),('00000000-0000-0000-0000-0000000000a3'),('00000000-0000-0000-0000-0000000000ad');
-insert into users (id,line_user_id,role,name) values
- ('00000000-0000-0000-0000-00000000000c','Ucust','customer','案主'),
- ('00000000-0000-0000-0000-0000000000a1','Um1','master','師傅1'),
- ('00000000-0000-0000-0000-0000000000a2','Um2','master','師傅2'),
- ('00000000-0000-0000-0000-0000000000a3','Um3','master','師傅3'),
- ('00000000-0000-0000-0000-0000000000ad','Uadmin','admin','管理者');
-insert into master_profiles (user_id,service_districts,skills,start_lat,start_lng,business_address) values
- ('00000000-0000-0000-0000-0000000000a1','{西屯區,南屯區}','{faucet,light}',24.163,120.640,'地址1'),
- ('00000000-0000-0000-0000-0000000000a2','{西屯區}','{faucet}',24.150,120.700,'地址2'),
- ('00000000-0000-0000-0000-0000000000a3','{西屯區}','{faucet}',24.165,120.645,null);
-insert into master_weekly_slots select m, d, s from
- unnest(array['00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2','00000000-0000-0000-0000-0000000000a3']::uuid[]) m,
- unnest(array[3,4]) d, unnest(array['morning','afternoon']) s;
 
--- 案主下單（RLS 身分）
-create temp table t (k text primary key, id uuid);
+create function pg_temp.check( label text, got text, want text ) returns void language plpgsql as $$
+begin
+  if got is distinct from want then
+    raise exception E'✗ %\n  預期：%\n  實際：%', label, want, got;
+  end if;
+  raise notice '✓ %', label;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 測試資料：案主 c、師傅 a1～a3、管理者 ad
+--   a1：西屯、南屯｜水龍頭、燈具｜出發地在訂單附近
+--   a2：西屯｜水龍頭｜出發地較遠
+--   a3：西屯｜水龍頭｜沒填真實聯絡地址 → 不會被派
+--   三位都開放週三、週四的上午與下午
+-- ---------------------------------------------------------------------
+insert into auth.users ( id ) values
+  ( '00000000-0000-0000-0000-00000000000c' ), ( '00000000-0000-0000-0000-0000000000a1' ),
+  ( '00000000-0000-0000-0000-0000000000a2' ), ( '00000000-0000-0000-0000-0000000000a3' ),
+  ( '00000000-0000-0000-0000-0000000000ad' );
+insert into users ( id, line_user_id, role, name ) values
+  ( '00000000-0000-0000-0000-00000000000c', 'Ucust', 'customer', '案主' ),
+  ( '00000000-0000-0000-0000-0000000000a1', 'Um1', 'master', '師傅1' ),
+  ( '00000000-0000-0000-0000-0000000000a2', 'Um2', 'master', '師傅2' ),
+  ( '00000000-0000-0000-0000-0000000000a3', 'Um3', 'master', '師傅3' ),
+  ( '00000000-0000-0000-0000-0000000000ad', 'Uadmin', 'admin', '管理者' );
+insert into master_profiles ( user_id, service_districts, skills, start_lat, start_lng, business_address ) values
+  ( '00000000-0000-0000-0000-0000000000a1', '{西屯區,南屯區}', '{faucet,light}', 24.163, 120.640, '地址1' ),
+  ( '00000000-0000-0000-0000-0000000000a2', '{西屯區}', '{faucet}', 24.150, 120.700, '地址2' ),
+  ( '00000000-0000-0000-0000-0000000000a3', '{西屯區}', '{faucet}', 24.165, 120.645, null );
+insert into master_weekly_slots
+  select m, d, s
+  from unnest( array[ '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2',
+                      '00000000-0000-0000-0000-0000000000a3' ]::uuid[]) m,
+       unnest( array[ 3, 4 ]) d,
+       unnest( array[ 'morning', 'afternoon' ]) s;
+
+create temp table t ( k text primary key, id uuid );
 grant all on t to authenticated;
+
+-- =====================================================================
+\echo '--- 案主下單、預授權、時段頁已排滿'
+-- =====================================================================
 begin;
-set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-with ins as (insert into orders (category,district,address,lat,lng,slot_start,slot_end)
-  values ('faucet','西屯區','x',24.165,120.645,'2026-10-14 13:00+08','2026-10-14 17:00+08') returning id)
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+with ins as (
+  insert into orders ( category, district, address, lat, lng, slot_start, slot_end )
+  values ( 'faucet', '西屯區', 'x', 24.165, 120.645, '2026-10-14 13:00+08', '2026-10-14 17:00+08' )
+  returning id
+)
 insert into t select 'o1', id from ins;
-select mock_authorize((select id from t where k='o1')) is not null as authorized;
-\echo '--- slot_availability 10/14（預期 上午 t、下午 t、晚上 f）'
-select * from slot_availability('西屯區','faucet',24.165,120.645,'2026-10-14');
-\echo '--- 案主不能呼叫 dispatch_next（預期 permission denied）'
-savepoint a;
-\set ON_ERROR_STOP 0
-select dispatch_next((select id from t where k='o1'));
-\set ON_ERROR_STOP 1
-rollback to savepoint a;
+select pg_temp.check( '案主可以預授權', ( mock_authorize(( select id from t where k = 'o1' )) is not null )::text, 'true' );
+select pg_temp.check( '10/14 已排滿判斷（上午有空、下午有空、晚上沒人開放）',
+  ( select string_agg( slot_code || '=' || available, ',' order by slot_code )
+    from slot_availability( '西屯區', 'faucet', 24.165, 120.645, '2026-10-14' )),
+  'afternoon=true,evening=false,morning=true' );
 commit;
 
-\echo '--- 候選（預期 a1 先、a2 後，沒有 a3）'
-select right(master_id::text,2) m, round(distance_km::numeric,2) km, estimate->>'new_min' new_min from dispatch_candidates((select id from t where k='o1'));
-\echo '--- offer_deadline'
-select offer_deadline('2026-10-13 10:00+08') d1, offer_deadline('2026-10-13 20:50+08') d2, offer_deadline('2026-10-13 07:00+08') d3, offer_deadline('2026-10-13 22:00+08') d4;
-\echo '--- dispatch_next → a1'
-select dispatch_next((select id from t where k='o1'), '2026-10-13 10:00+08') ->> 'master_line_user_id' as to_m;
-select offer_state((select id from t where k='o1'),'00000000-0000-0000-0000-0000000000a2','2026-10-13 10:05+08') a2_state;
-select offer_release((select id from t where k='o1'),'00000000-0000-0000-0000-0000000000a1','declined',null,'2026-10-13 10:05+08');
-select offer_accept((select id from t where k='o1'),'00000000-0000-0000-0000-0000000000a1',30,null,'2026-10-13 10:06+08') as a1_accept_after_decline;
-select dispatch_next((select id from t where k='o1'), '2026-10-13 10:06+08') ->> 'master_line_user_id' as to_m2;
-\echo '--- 逾時（10:36 之後）→ 再派 → 沒人'
-select * from dispatch_expire('2026-10-13 10:40+08');
-select offer_state((select id from t where k='o1'),'00000000-0000-0000-0000-0000000000a2','2026-10-13 10:41+08') a2_state;
-select dispatch_next((select id from t where k='o1'), '2026-10-13 10:41+08') - 'slot_start' - 'slot_end' as r;
-select status, needs_reschedule_at is not null nr from orders where id=(select id from t where k='o1');
-select order_id is not null, response, close_note from dispatch_offers order by id;
-
-\echo '--- 案主改時段：12/25 超過預授權期限（預期錯誤）；改 10/15 成功'
-begin;
-set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select preauth_last_date((select id from t where k='o1'));
-savepoint b;
-\set ON_ERROR_STOP 0
-select customer_reschedule((select id from t where k='o1'),'2026-12-25 13:00+08','2026-12-25 17:00+08');
-rollback to savepoint b;
-\set ON_ERROR_STOP 1
-select customer_reschedule((select id from t where k='o1'),'2026-10-15 13:00+08','2026-10-15 17:00+08');
-commit;
-select status, needs_reschedule_at, reschedule_count, slot_start from orders where id=(select id from t where k='o1');
-\echo '--- 改時段後重新派：a1、a2 都已在 dispatch_offers → no_candidate'
-select dispatch_next((select id from t where k='o1'), '2026-10-13 11:00+08') ->> 'outcome';
-
-\echo '--- 容量：O2..O5 都在 10/14 下午，依序派給並由 a1 接'
+\echo '--- 權限：案主不能呼叫派單函式'
 do $$
-declare i int; v uuid; r jsonb;
+begin
+  set local role authenticated;
+  perform dispatch_next(( select id from t where k = 'o1' ));
+  raise exception '✗ 案主竟然可以呼叫 dispatch_next';
+exception when insufficient_privilege then
+  raise notice '✓ 案主呼叫 dispatch_next 被拒絕';
+end $$;
+reset role;
+
+-- =====================================================================
+\echo '--- 候選師傅與回應期限'
+-- =====================================================================
+select pg_temp.check( '候選師傅依距離排序（a1、a2；a3 沒填真實地址被排除）',
+  ( select string_agg( right( master_id::text, 2 ), ',' order by distance_km )
+    from dispatch_candidates(( select id from t where k = 'o1' ))),
+  'a1,a2' );
+select pg_temp.check( '10:00 派出 → 10:30 期限', offer_deadline( '2026-10-13 10:00+08' )::text, '2026-10-13 10:30:00+08' );
+select pg_temp.check( '20:50 派出 → 隔天 08:20（21:00 後暫停計時）',
+  offer_deadline( '2026-10-13 20:50+08' )::text, '2026-10-14 08:20:00+08' );
+select pg_temp.check( '07:00 派出 → 08:30', offer_deadline( '2026-10-13 07:00+08' )::text, '2026-10-13 08:30:00+08' );
+select pg_temp.check( '22:00 派出 → 隔天 08:30', offer_deadline( '2026-10-13 22:00+08' )::text, '2026-10-14 08:30:00+08' );
+
+-- =====================================================================
+\echo '--- 拒絕 → 改派 → 逾時 → 沒有師傅'
+-- =====================================================================
+select pg_temp.check( '派給最近的 a1',
+  dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 10:00+08' ) ->> 'master_line_user_id', 'Um1' );
+select pg_temp.check( '沒派給 a2 的單，a2 看到 not_offered',
+  offer_state(( select id from t where k = 'o1' ), '00000000-0000-0000-0000-0000000000a2', '2026-10-13 10:05+08' ),
+  'not_offered' );
+select pg_temp.check( 'a1 拒絕',
+  offer_release(( select id from t where k = 'o1' ), '00000000-0000-0000-0000-0000000000a1', 'declined', null,
+                '2026-10-13 10:05+08' ) ->> 'outcome', 'declined' );
+select pg_temp.check( 'a1 拒絕後再按接單 → declined',
+  offer_accept(( select id from t where k = 'o1' ), '00000000-0000-0000-0000-0000000000a1', 30, null,
+               '2026-10-13 10:06+08' ) ->> 'outcome', 'declined' );
+select pg_temp.check( '改派給 a2',
+  dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 10:06+08' ) ->> 'master_line_user_id', 'Um2' );
+select pg_temp.check( '10:40 逾時，回傳要重新派的單',
+  ( select count(*) from dispatch_expire( '2026-10-13 10:40+08' ))::text, '1' );
+select pg_temp.check( 'a2 狀態變成 timeout',
+  offer_state(( select id from t where k = 'o1' ), '00000000-0000-0000-0000-0000000000a2', '2026-10-13 10:41+08' ),
+  'timeout' );
+select pg_temp.check( '沒有其他候選師傅 → no_candidate',
+  dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 10:41+08' ) ->> 'outcome', 'no_candidate' );
+select pg_temp.check( '訂單標記等待案主改時段',
+  ( select status || ',' || ( needs_reschedule_at is not null ) from orders where id = ( select id from t where k = 'o1' )),
+  'pending_dispatch,true' );
+
+-- =====================================================================
+\echo '--- 案主改時段'
+-- =====================================================================
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$
+begin
+  perform customer_reschedule(( select id from t where k = 'o1' ), '2026-12-25 13:00+08', '2026-12-25 17:00+08' );
+  raise exception '✗ 超過預授權期限竟然可以改';
+exception when check_violation then
+  raise notice '✓ 超過預授權期限不能改時段';
+end $$;
+select customer_reschedule(( select id from t where k = 'o1' ), '2026-10-15 13:00+08', '2026-10-15 17:00+08' );
+commit;
+select pg_temp.check( '改到 10/15 下午，回到待派單',
+  ( select status || ',' || ( needs_reschedule_at is null ) || ',' || reschedule_count
+    from orders where id = ( select id from t where k = 'o1' )),
+  'pending_dispatch,true,1' );
+select pg_temp.check( '拒絕、逾時過的 a1、a2 不會再派 → no_candidate',
+  dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 11:00+08' ) ->> 'outcome', 'no_candidate' );
+
+-- =====================================================================
+\echo '--- 接單、連按兩次、時段容量'
+-- =====================================================================
+do $$
+declare
+  i int;
+  v uuid;
+  r jsonb;
 begin
   for i in 2..5 loop
-    insert into orders (customer_id,category,district,address,lat,lng,slot_start,slot_end,payment_status)
-    values ('00000000-0000-0000-0000-00000000000c','faucet','西屯區','x',24.165+i*0.002,120.645,'2026-10-14 13:00+08','2026-10-14 17:00+08','authorized')
+    insert into orders ( customer_id, category, district, address, lat, lng, slot_start, slot_end, payment_status )
+    values ( '00000000-0000-0000-0000-00000000000c', 'faucet', '西屯區', 'x', 24.165 + i * 0.002, 120.645,
+             '2026-10-14 13:00+08', '2026-10-14 17:00+08', 'authorized' )
     returning id into v;
-    insert into t values ('o'||i, v);
-    r := dispatch_next(v, '2026-10-13 12:00+08');
-    raise notice 'o% dispatch → % (%)', i, r->>'master_line_user_id', r->>'outcome';
-    if r->>'master_line_user_id' = 'Um1' then
-      raise notice '  accept: %', offer_accept(v, '00000000-0000-0000-0000-0000000000a1', 30, 'ok', '2026-10-13 12:01+08');
-      raise notice '  accept again: %', offer_accept(v, '00000000-0000-0000-0000-0000000000a1', 30, 'ok', '2026-10-13 12:02+08');
+    insert into t values ( 'o' || i, v );
+    r := dispatch_next( v, '2026-10-13 12:00+08' );
+    if r ->> 'master_line_user_id' = 'Um1' then
+      perform pg_temp.check( 'o' || i || ' a1 接單成功',
+        offer_accept( v, '00000000-0000-0000-0000-0000000000a1', 30, 'ok', '2026-10-13 12:01+08' ) ->> 'outcome',
+        'accepted' );
+      perform pg_temp.check( 'o' || i || ' 連按兩次 → already_accepted',
+        offer_accept( v, '00000000-0000-0000-0000-0000000000a1', 30, 'ok', '2026-10-13 12:02+08' ) ->> 'outcome',
+        'already_accepted' );
     end if;
   end loop;
 end $$;
-select master_slot_estimate('00000000-0000-0000-0000-0000000000a1','2026-10-14 13:00+08','2026-10-14 17:00+08',24.17,120.645,30);
-\echo '--- 私人行程（無地點 14:00-15:00 → 13:30-15:30 佔 120 分）'
-insert into master_personal_jobs (master_id, job_start, job_end) values ('00000000-0000-0000-0000-0000000000a2','2026-10-14 14:00+08','2026-10-14 15:00+08');
-select master_slot_estimate('00000000-0000-0000-0000-0000000000a2','2026-10-14 13:00+08','2026-10-14 17:00+08',24.17,120.645,30);
-\echo '--- trial_payload'
-select jsonb_pretty(trial_payload((select id from t where k='o2'),'00000000-0000-0000-0000-0000000000a1',30)) ;
-\echo '--- 21:00 截止：o5 若尚未被接'
-select status, right(assigned_master_id::text,2) from orders where id=(select id from t where k='o5');
-select order_id is not null, customer_line_user_id from dispatch_cutoff_sweep('2026-10-13 20:59+08');
-select order_id is not null, customer_line_user_id from dispatch_cutoff_sweep('2026-10-13 21:00+08');
-\echo '--- 自動撤單（10/14 12:56）'
-select order_id is not null, customer_line_user_id from auto_cancel_unanswered('2026-10-14 12:56+08');
-select k, status, payment_status from orders o join t on t.id=o.id order by k;
-select action, count(*) from payment_events group by 1;
-\echo '--- 無法前往'
-select master_unable((select id from t where k='o2'),'00000000-0000-0000-0000-0000000000a1','車壞了');
-select master_unable((select id from t where k='o2'),'00000000-0000-0000-0000-0000000000a1','again') ->> 'outcome';
-\echo '--- 撤單（o1 是 pending + needs_reschedule）'
+select pg_temp.check( 'a1 下午接了 3 張後容量已滿，第 4 張改派給 a2',
+  ( select right( assigned_master_id::text, 2 ) from orders where id = ( select id from t where k = 'o5' )), 'a2' );
+select pg_temp.check( 'a1 下午容量估算：已用 168／上限 192，再一張放不下',
+  ( select ( e ->> 'used_min' ) || '/' || ( e ->> 'limit_min' ) || ',' || ( e ->> 'ok' )
+    from master_slot_estimate( '00000000-0000-0000-0000-0000000000a1', '2026-10-14 13:00+08', '2026-10-14 17:00+08',
+                               24.17, 120.645, 30 ) e ),
+  '168/192,false' );
+
+\echo '--- 私人行程佔用容量'
+insert into master_personal_jobs ( master_id, job_start, job_end )
+values ( '00000000-0000-0000-0000-0000000000a2', '2026-10-14 14:00+08', '2026-10-14 15:00+08' );
+select pg_temp.check( '沒填地點的 1 小時私人行程，前後各加 30 分 → 佔 120 分',
+  master_slot_estimate( '00000000-0000-0000-0000-0000000000a2', '2026-10-14 13:00+08', '2026-10-14 17:00+08',
+                        24.17, 120.645, 30 ) ->> 'personal_min',
+  '120' );
+
+\echo '--- 接單試排資料'
+select pg_temp.check( 'trial_payload 帶入 a1 當天其他已接的 2 張單',
+  jsonb_array_length( trial_payload(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', 30 )
+                      -> 'others' )::text,
+  '2' );
+
+-- =====================================================================
+\echo '--- 21:00 截止、自動撤單'
+-- =====================================================================
+select pg_temp.check( '20:59 還沒到截止，不處理',
+  ( select count(*) from dispatch_cutoff_sweep( '2026-10-13 20:59+08' ))::text, '0' );
+select pg_temp.check( '21:00 截止：o5（派給 a2 還沒回）被撤回並通知案主',
+  ( select string_agg( customer_line_user_id, ',' ) from dispatch_cutoff_sweep( '2026-10-13 21:00+08' )), 'Ucust' );
+select pg_temp.check( '案主沒回應，時段開始前自動撤單',
+  ( select count(*) from auto_cancel_unanswered( '2026-10-14 12:56+08' ))::text, '1' );
+select pg_temp.check( 'o5 已取消、預授權已解除',
+  ( select status || ',' || payment_status from orders where id = ( select id from t where k = 'o5' )),
+  'cancelled,voided' );
+
+-- =====================================================================
+\echo '--- 無法前往、撤單'
+-- =====================================================================
+select pg_temp.check( 'a1 對已接的 o2 回報無法前往，通知管理者',
+  master_unable(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', '車壞了' )::text,
+  '{"outcome": "recorded", "admin_line_user_ids": ["Uadmin"]}' );
+select pg_temp.check( '同一張單不能重複回報',
+  master_unable(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', 'again' ) ->> 'outcome',
+  'not_allowed' );
+
+-- o1 先前改時段後又沒有師傅，處於等待案主回覆
 begin;
-set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select customer_withdraw((select id from t where k='o1'));
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select customer_withdraw(( select id from t where k = 'o1' ));
 commit;
-select status, payment_status, cancel_reason from orders where id=(select id from t where k='o1');
-\echo '--- RLS：師傅 a2 看得到哪些單'
+select pg_temp.check( '案主撤單：不收費、預授權解除',
+  ( select status || ',' || payment_status from orders where id = ( select id from t where k = 'o1' )),
+  'cancelled,voided' );
+
+-- =====================================================================
+\echo '--- 權限：師傅只看得到派給自己的單'
+-- =====================================================================
 begin;
-set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
-select count(*) a2_sees from orders;
-select my_offer_state((select id from t where k='o1'));
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
+select pg_temp.check( 'a2 只看得到派過給他的 2 張（o1、o5）', ( select count(*) from orders )::text, '2' );
+select pg_temp.check( 'o1 已撤單，a2 看到 cancelled', my_offer_state(( select id from t where k = 'o1' )), 'cancelled' );
 commit;
 
+-- =====================================================================
 \echo '--- 009：21:00 截止撤回的師傅，改時段後可以再派給他'
+-- =====================================================================
 do $$
-declare v uuid; r jsonb;
+declare
+  v uuid;
 begin
-  insert into orders (customer_id,category,district,address,lat,lng,slot_start,slot_end,payment_status)
-  values ('00000000-0000-0000-0000-00000000000c','light','南屯區','x',24.15,120.64,'2026-10-14 09:00+08','2026-10-14 12:00+08','authorized')
+  -- 南屯區＋燈具只有 a1 符合，結果好判斷
+  insert into orders ( customer_id, category, district, address, lat, lng, slot_start, slot_end, payment_status )
+  values ( '00000000-0000-0000-0000-00000000000c', 'light', '南屯區', 'x', 24.15, 120.64,
+           '2026-10-14 09:00+08', '2026-10-14 12:00+08', 'authorized' )
   returning id into v;
-  insert into t values ('o9', v);
-  r := dispatch_next(v, '2026-10-13 20:40+08');
-  raise notice '20:40 派出 → %（期限 %）', r->>'master_line_user_id', r->>'deadline_at';
+  insert into t values ( 'o9', v );
+  perform pg_temp.check( '20:40 派給 a1，期限隔天 08:10',
+    ( select ( r ->> 'master_line_user_id' ) || ',' || ( r ->> 'deadline_at' )
+      from dispatch_next( v, '2026-10-13 20:40+08' ) r ),
+    'Um1,2026-10-14T08:10:00+08:00' );
 end $$;
-select order_id is not null as flagged from dispatch_cutoff_sweep('2026-10-13 21:00+08') where order_id = (select id from t where k='o9');
-select response, close_note from dispatch_offers where order_id = (select id from t where k='o9');
+select pg_temp.check( '21:00 截止撤回並請案主改時段',
+  ( select count(*) from dispatch_cutoff_sweep( '2026-10-13 21:00+08' )
+    where order_id = ( select id from t where k = 'o9' ))::text,
+  '1' );
+select pg_temp.check( '派單紀錄為撤回',
+  ( select response || ',' || close_note from dispatch_offers where order_id = ( select id from t where k = 'o9' )),
+  'withdrawn,21:00 派單截止' );
 begin;
-set local role authenticated; set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select customer_reschedule((select id from t where k='o9'),'2026-10-15 09:00+08','2026-10-15 12:00+08');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select customer_reschedule(( select id from t where k = 'o9' ), '2026-10-15 09:00+08', '2026-10-15 12:00+08' );
 commit;
-\echo '預期：再派給 Um1，同一筆 dispatch_offers 重設為 pending，close_note 留撤回紀錄'
-select dispatch_next((select id from t where k='o9'), '2026-10-14 09:00+08') ->> 'master_line_user_id' as redispatch_to;
-select response, deadline_at, close_note from dispatch_offers where order_id = (select id from t where k='o9');
-\echo '拒絕過 → 不會再派給他（預期 no_candidate）'
-select offer_release((select id from t where k='o9'),'00000000-0000-0000-0000-0000000000a1','declined',null,'2026-10-14 09:05+08') ->> 'outcome';
-select dispatch_next((select id from t where k='o9'), '2026-10-14 09:06+08') ->> 'outcome';
+select pg_temp.check( '改時段後再派給 a1',
+  dispatch_next(( select id from t where k = 'o9' ), '2026-10-14 09:00+08' ) ->> 'master_line_user_id', 'Um1' );
+select pg_temp.check( '同一筆派單紀錄重設為等待回應，備註留撤回紀錄',
+  ( select response || ',' || deadline_at || ',' || close_note
+    from dispatch_offers where order_id = ( select id from t where k = 'o9' )),
+  'pending,2026-10-14 09:30:00+08,曾於 10/13 21:00 因 21:00 截止撤回，改時段後重新派出' );
+select pg_temp.check( 'a1 這次拒絕',
+  offer_release(( select id from t where k = 'o9' ), '00000000-0000-0000-0000-0000000000a1', 'declined', null,
+                '2026-10-14 09:05+08' ) ->> 'outcome',
+  'declined' );
+select pg_temp.check( '拒絕過的不會再派 → no_candidate',
+  dispatch_next(( select id from t where k = 'o9' ), '2026-10-14 09:06+08' ) ->> 'outcome', 'no_candidate' );
+
+\echo ''
+\echo '=== 007 派單資料層：全部通過 ==='

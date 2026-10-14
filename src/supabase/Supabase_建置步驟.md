@@ -146,7 +146,7 @@ select * from public.dispatch_settings;   -- 1 筆：繞路 1.4、車速 30、�
 select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 008 後）
 ```
 
-**本機測試：** `src/supabase/tests/007_dispatch_test.sql`（本機 Postgres 模擬 Supabase 角色，跑過派單、拒絕改派、逾時、改時段、容量估算、私人行程、21:00 截止、截止撤回後改時段再派（009）、自動撤單、撤單、無法前往、權限）。
+**資料庫自動測試（部署不需要跑）：** 改 SQL 的人在本機空 Postgres 執行 `bash src/supabase/tests/run_tests.sh`，確認派單邏輯沒改壞；不會連到 Supabase。說明見 `tests/README.md`。
 
 **師傅帳號：** 角色還是手動改（第 5 節）；管理者也可以填師傅設定，方便一個帳號同時測案主與師傅。
 
