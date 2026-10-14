@@ -25,29 +25,29 @@
 // 訂單結束後要清除 orders.lat/lng（見《MVP實作計劃》技術選型）。
 // =====================================================================
 
-const GOOGLE_KEY = Deno.env.get("GOOGLE_MAPS_API_KEY") ?? "";
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
-  .split(",")
-  .map((s) => s.trim().replace(/\/$/, ""))
-  .filter(Boolean);
+const GOOGLE_KEY = Deno.env.get( 'GOOGLE_MAPS_API_KEY' ) ?? '';
+const ALLOWED_ORIGINS = ( Deno.env.get( 'ALLOWED_ORIGINS' ) ?? '' )
+  .split( ',' )
+  .map(( s ) => s.trim().replace( /\/$/, '' ))
+  .filter( Boolean );
 
-function corsHeaders(origin: string | null): Record<string, string> {
-  let allow = "*";
-  if (ALLOWED_ORIGINS.length > 0) {
-    allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+function corsHeaders( origin: string | null ): Record<string, string> {
+  let allow = '*';
+  if ( ALLOWED_ORIGINS.length > 0 ) {
+    allow = origin && ALLOWED_ORIGINS.includes( origin ) ? origin : ALLOWED_ORIGINS[0];
   }
   return {
-    "Access-Control-Allow-Origin": allow,
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
   };
 }
 
-function json(body: unknown, status: number, cors: Record<string, string>): Response {
-  return new Response(JSON.stringify(body), {
+function json( body: unknown, status: number, cors: Record<string, string> ): Response {
+  return new Response( JSON.stringify( body ), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    headers: { ...cors, 'Content-Type': 'application/json' },
   });
 }
 
@@ -60,28 +60,32 @@ type GoogleResult = {
 };
 
 // 「臺」統一成「台」；Google 的中文門牌有時回簡體「号」或「号號」重複
-const tw = (s: string) => s.replaceAll("臺", "台").replace(/号號?/g, "號");
+const tw = ( s: string ) => s.replaceAll( '臺', '台' ).replace( /号號?/g, '號' );
 
-function pick(r: GoogleResult) {
+function pick( r: GoogleResult ) {
   const comps = r.address_components;
-  const find = (type: string) => comps.find((c) => c.types.includes(type))?.long_name;
-  const city = tw(find("administrative_area_level_1") ?? "");
+  const find = ( type: string ) => comps.find(( c ) => c.types.includes( type ))?.long_name;
+  const city = tw( find( 'administrative_area_level_1' ) ?? '' );
   // 台灣的「區」多半是 level_3，少數回在 level_2
   const district = tw(
-    comps.find((c) =>
-      (c.types.includes("administrative_area_level_3") ||
-        c.types.includes("administrative_area_level_2")) && /[區鄉鎮市]$/.test(c.long_name)
-    )?.long_name ?? "",
+    comps.find(( c ) =>
+      ( c.types.includes( 'administrative_area_level_3' ) ||
+        c.types.includes( 'administrative_area_level_2' )) && /[區鄉鎮市]$/.test( c.long_name ),
+    )?.long_name ?? '',
   );
 
   // 例：407台灣台中市西屯區惠來里台灣大道三段99号號 → 台灣大道三段99號
-  let street = tw(r.formatted_address).replace(/^\d{3,6}/, "").replace(/^台灣/, "");
-  if (city && street.startsWith(city)) street = street.slice(city.length);
-  if (district && street.startsWith(district)) street = street.slice(district.length);
+  let street = tw( r.formatted_address ).replace( /^\d{3,6}/, '' ).replace( /^台灣/, '' );
+  if ( city && street.startsWith( city )) {
+    street = street.slice( city.length );
+  }
+  if ( district && street.startsWith( district )) {
+    street = street.slice( district.length );
+  }
   // 村里：Google 實測不會放進 address_components，只能用格式判斷。
   // 村里名幾乎都是 2～3 字＋里／村，後面直接接路名；後面若緊接「路街巷段橋道」代表是路名的一部分
   // （例：「大里路」只有 1 字＋里，不會被刪；「惠來里台灣大道」會刪掉「惠來里」）
-  street = street.replace(/^[\u4e00-\u9fff]{2,3}[里村](?![路街巷段橋道])/, "").trim();
+  street = street.replace( /^[\u4e00-\u9fff]{2,3}[里村](?![路街巷段橋道])/, '' ).trim();
   // → 台中市西屯區台灣大道三段99號（不含郵遞區號、國家、村里）
   const formatted = `${city}${district}${street}`;
 
@@ -93,47 +97,55 @@ function pick(r: GoogleResult) {
     city,
     district,
     place_id: r.place_id,
-    precise: ["ROOFTOP", "RANGE_INTERPOLATED"].includes(r.geometry.location_type),
+    precise: ['ROOFTOP', 'RANGE_INTERPOLATED'].includes( r.geometry.location_type ),
   };
 }
 
-Deno.serve(async (req: Request) => {
-  const cors = corsHeaders(req.headers.get("origin"));
+Deno.serve( async ( req: Request ) => {
+  const cors = corsHeaders( req.headers.get( 'origin' ));
   try {
-    if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-    if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, cors);
-    if (!GOOGLE_KEY) return json({ error: "server_not_configured" }, 500, cors);
-
-    const body = await req.json().catch(() => ({}));
-    const params = new URLSearchParams({ language: "zh-TW", region: "tw", key: GOOGLE_KEY });
-
-    if (typeof body?.address === "string" && body.address.trim()) {
-      const address = body.address.trim().slice(0, 200);
-      params.set("address", address);
-      params.set("components", "country:TW");
-    } else if (Number.isFinite(body?.lat) && Number.isFinite(body?.lng)) {
-      params.set("latlng", `${body.lat},${body.lng}`);
-    } else {
-      return json({ error: "missing_address_or_latlng" }, 400, cors);
+    if ( req.method === 'OPTIONS' ) {
+      return new Response( 'ok', { headers: cors });
+    }
+    if ( req.method !== 'POST' ) {
+      return json({ error: 'method_not_allowed' }, 405, cors );
+    }
+    if ( !GOOGLE_KEY ) {
+      return json({ error: 'server_not_configured' }, 500, cors );
     }
 
-    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
+    const body = await req.json().catch(() => ({}));
+    const params = new URLSearchParams({ language: 'zh-TW', region: 'tw', key: GOOGLE_KEY });
+
+    if ( typeof body?.address === 'string' && body.address.trim()) {
+      const address = body.address.trim().slice( 0, 200 );
+      params.set( 'address', address );
+      params.set( 'components', 'country:TW' );
+    } else if ( Number.isFinite( body?.lat ) && Number.isFinite( body?.lng )) {
+      params.set( 'latlng', `${body.lat},${body.lng}` );
+    } else {
+      return json({ error: 'missing_address_or_latlng' }, 400, cors );
+    }
+
+    const res = await fetch( `https://maps.googleapis.com/maps/api/geocode/json?${params}` );
     const data = await res.json();
 
-    if (data.status === "ZERO_RESULTS") return json({ error: "not_found" }, 404, cors);
-    if (data.status !== "OK" || !data.results?.length) {
+    if ( data.status === 'ZERO_RESULTS' ) {
+      return json({ error: 'not_found' }, 404, cors );
+    }
+    if ( data.status !== 'OK' || !data.results?.length ) {
       // OVER_QUERY_LIMIT：超過每日上限；REQUEST_DENIED：key 設定有誤
-      return json({ error: "google_error", detail: data.status, message: data.error_message }, 502, cors);
+      return json({ error: 'google_error', detail: data.status, message: data.error_message }, 502, cors );
     }
 
     // 反查時第一筆可能是 plus code 或路段，優先取有門牌的結果
     const results = data.results as GoogleResult[];
-    const best = results.find((r) =>
-      r.address_components.some((c) => c.types.includes("street_number"))
+    const best = results.find(( r ) =>
+      r.address_components.some(( c ) => c.types.includes( 'street_number' )),
     ) ?? results[0];
 
-    return json(pick(best), 200, cors);
-  } catch (e) {
-    return json({ error: "unexpected", detail: String(e) }, 500, cors);
+    return json( pick( best ), 200, cors );
+  } catch ( e ) {
+    return json({ error: 'unexpected', detail: String( e ) }, 500, cors );
   }
 });

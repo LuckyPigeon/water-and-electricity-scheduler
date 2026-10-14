@@ -96,7 +96,8 @@ export default function OfferPage() {
         <h2>載入失敗</h2>
         <p className="muted">{loadError}</p>
         <button className="btn" onClick={() => {
-          setLoadError( undefined ); load();
+          setLoadError( undefined );
+          load();
         }}>重新載入</button>
       </div>
     );
