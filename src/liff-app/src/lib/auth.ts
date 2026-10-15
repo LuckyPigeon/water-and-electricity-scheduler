@@ -44,10 +44,16 @@ async function exchangeIdToken(): Promise<{ redirecting: boolean; isNewUser: boo
   return { redirecting: false, isNewUser: Boolean( body.is_new_user )};
 }
 
+// 一定要用自己的 id 篩選：管理者依 RLS 看得到所有人的 users，不篩會一次拿到多筆
 async function fetchMe(): Promise<AppUser | null> {
+  const { data: { session }} = await supabase.auth.getSession();
+  if ( !session ) {
+    return null;
+  }
   const { data, error } = await supabase
     .from( 'users' )
     .select( 'id, line_user_id, role, name' )
+    .eq( 'id', session.user.id )
     .maybeSingle();
   if ( error ) {
     throw new Error( '讀取 users 失敗：' + error.message );
