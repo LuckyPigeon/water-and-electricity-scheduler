@@ -100,25 +100,37 @@ export default function MasterSettings() {
     }
   }
 
-  const problems = [
-    form.districts.length === 0 && '請選擇服務區域',
-    form.skills.length === 0 && '請選擇技能',
-    !form.start && '請確認出發地點（按「定位」）',
-    !form.businessAddress.trim() && '請填寫真實聯絡地址',
-    form.weekly.size === 0 && '請勾選可接時段',
-  ].filter( Boolean ) as string[];
-
   async function save() {
     setSaving( true );
     setMsg( undefined );
     try {
+      // 出發地點有填但還沒確認位置：儲存時自動把地址轉成座標（不用先按「確認位置」）
+      let start = form!.start;
+      let startError: string | undefined;
+      if ( !start && form!.startAddress.trim()) {
+        try {
+          const r = await geocodeAddress( form!.startAddress.trim());
+          start = { lat: r.lat, lng: r.lng, formatted: r.formatted_address };
+          setForm(( f ) => f && { ...f, start });
+        } catch ( e ) {
+          startError = e instanceof Error ? e.message : String( e );
+        }
+      }
+      const problems = [
+        form!.districts.length === 0 && '請選擇服務區域',
+        form!.skills.length === 0 && '請選擇技能',
+        !start && ( startError ? `出發地點找不到（${startError}）` : '請填寫出發地點' ),
+        !form!.businessAddress.trim() && '請填寫真實聯絡地址',
+        form!.weekly.size === 0 && '請勾選可接時段',
+      ].filter( Boolean ) as string[];
+
       const { error: pErr } = await supabase.from( 'master_profiles' ).upsert({
         user_id: me.id,
         service_districts: form!.districts,
         skills: form!.skills,
-        start_address: form!.start?.formatted ?? ( form!.startAddress.trim() || null ),
-        start_lat: form!.start?.lat ?? null,
-        start_lng: form!.start?.lng ?? null,
+        start_address: start?.formatted ?? ( form!.startAddress.trim() || null ),
+        start_lat: start?.lat ?? null,
+        start_lng: start?.lng ?? null,
         business_address: form!.businessAddress.trim() || null,
         is_accepting: form!.accepting,
       });
@@ -238,13 +250,15 @@ export default function MasterSettings() {
 
       <section className="field">
         <label>出發地點</label>
-        <p className="muted small" style={{ margin: 0 }}>每天出門的地方（家或工作室），用來估算車程與排路線。</p>
+        <p className="muted small" style={{ margin: 0 }}>
+          每天出門的地方（家或工作室），用來估算車程與排路線。填好地址直接按「儲存設定」也會自動確認位置。
+        </p>
         <div className="address-row">
           <input className="input" value={ form.startAddress } placeholder="例：台中市西屯區台灣大道三段99號"
             onChange={( e ) => set({ startAddress: e.target.value, start: undefined })} />
           <button type="button" className="btn small-btn" style={{ marginTop: 8 }} onClick={ locateStart }
             disabled={ locating || !form.startAddress.trim()}>
-            { locating ? '…' : '定位' }
+            { locating ? '…' : '確認位置' }
           </button>
         </div>
         { form.start && <p className="geo-ok">✓ { form.start.formatted }</p> }
