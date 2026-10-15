@@ -6,11 +6,16 @@
 //   { action: "kick", order_id }                      案主送出預約或改時段後：派給下一位師傅
 //   { action: "respond", order_id, decision: "accept", duration, note }
 //                                                     師傅接單：ORS 試排，排得進才算接單成功
-//   { action: "respond", order_id, decision: "decline" }   師傅拒絕 → 改派下一位
+//   { action: "respond", order_id, decision: "decline", scope: "slot" | "order" }
+//                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
 //   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
 //   { action: "ors_selftest" }                        管理者：測 ORS 是否接受 speed_factor／自訂矩陣
 //   { action: "tick" }                                pg_cron 每 5 分鐘（header x-cron-secret）：
-//                                                     21:00 截止、逾時改派、自動撤單
+//                                                     21:00 截止、沒有師傅能接的單重新檢查、逾時改派、自動撤單
+//
+// 派不出去時（dispatch_next 回 no_candidate）
+//   改時段還有空檔 → 推播案主「請改選時段」
+//   改時段也沒有師傅能接（no_master_until 有值）→ 推播管理者協助安排、推播案主「平台協助安排中，到期自動取消不收費」
 //
 // respond 的回應 outcome（前端依此顯示）
 //   accepted          接單成功（附暫定路線 tentative）
@@ -176,17 +181,36 @@ interface DispatchResult {
   district?: string;
   slot_start?: string;
   slot_end?: string;
-  reason?: string;
+  reason?: 'cutoff' | 'slot_full';
+  no_master_until?: string | null; // 有值 = 改時段也沒有師傅能接，到這個時間自動撤單
+  admin_line_user_ids?: string[];
 }
 
 async function dispatchOrder( orderId: string ) {
   const r = await rpc<DispatchResult>( 'dispatch_next', { p_order_id: orderId });
   if ( r.outcome === 'offered' && r.master_line_user_id ) {
     await push( r.master_line_user_id, [ offerFlex( orderId, r )]);
-  } else if ( r.outcome === 'no_candidate' && r.customer_line_user_id ) {
-    await push( r.customer_line_user_id, [ rescheduleFlex( orderId, r.slot_start!, r.slot_end! )]);
+  } else if ( r.outcome === 'no_candidate' ) {
+    await notifyNoCandidate( orderId, r );
   }
-  return { order_id: orderId, outcome: r.outcome, reason: r.reason };
+  return { order_id: orderId, outcome: r.outcome, reason: r.reason, no_master: Boolean( r.no_master_until )};
+}
+
+// 派不出去：改時段還有空檔 → 請案主改時段；改時段也沒人能接 → 先請管理者協助，案主等平台安排或自行取消
+async function notifyNoCandidate( orderId: string, r: DispatchResult ) {
+  if ( !r.no_master_until ) {
+    await push( r.customer_line_user_id ?? '', [ rescheduleFlex( orderId, r.slot_start!, r.slot_end! )]);
+    return;
+  }
+  await push( r.customer_line_user_id ?? '', [ noMasterFlex( orderId, r.no_master_until )]);
+  const why = r.reason === 'cutoff' ? '21:00 派單截止前沒有師傅接' : '這個時段沒有師傅能接';
+  const text = `【沒有師傅能接】\n訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
+    `${slotText( r.slot_start!, r.slot_end! )}\n${why}，預授權期限內改時段也沒有師傅有空檔。\n` +
+    `${deadlineText( r.no_master_until )} 前沒安排好，系統會自動取消（不收費）。\n` +
+    '可以請師傅開放可接時段或調整私人行程；有空檔後系統會自動重新派單，或通知案主改時段。';
+  for ( const id of r.admin_line_user_ids ?? []) {
+    await push( id, [{ type: 'text', text }]);
+  }
 }
 
 async function kick( user: Me, orderId: string ) {
@@ -207,8 +231,13 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
   const decision = body.decision;
 
   if ( decision === 'decline' ) {
+    const scope = body.scope;
+    if ( scope !== 'slot' && scope !== 'order' ) {
+      throw new HttpError( 400, 'bad_scope', '請選擇拒絕原因' );
+    }
     const r = await rpc<{ outcome: string }>( 'offer_release', {
-      p_order_id: orderId, p_master: user.id, p_response: 'declined', p_note: '師傅拒絕',
+      p_order_id: orderId, p_master: user.id, p_response: 'declined', p_scope: scope,
+      p_note: scope === 'slot' ? '師傅拒絕：這個時段不行' : '師傅拒絕：不接這張單',
     });
     if ( r.outcome === 'declined' || r.outcome === 'timeout' ) {
       await dispatchOrder( orderId );
@@ -320,16 +349,25 @@ async function unable( user: Me, orderId: string, reason: string ) {
 async function tick() {
   const result: Record<string, unknown> = {};
 
-  // 1. 21:00 派單截止：隔天還沒有人接 → 推播案主改時段或撤單
-  const cut = await rpc<{ order_id: string; customer_line_user_id: string; slot_start: string; slot_end: string }[]>(
-    'dispatch_cutoff_sweep', {},
-  );
+  // 1. 21:00 派單截止：隔天還沒有人接 → 推播案主改時段或撤單（改時段也沒人能接 → 先通知管理者）
+  const cut = await rpc<{ order_id: string; info: DispatchResult }[]>( 'dispatch_cutoff_sweep', {});
   for ( const c of cut ) {
-    await push( c.customer_line_user_id, [ rescheduleFlex( c.order_id, c.slot_start, c.slot_end )]);
+    await notifyNoCandidate( c.order_id, c.info );
   }
   result.cutoff = cut.length;
 
-  // 2. 逾時改派、待派單補派
+  // 2. 「沒有師傅能接」的單重新檢查：原時段有人能接 → 下一步重新派單；有其他時段可選 → 推播案主改時段
+  const rechecked = await rpc<{ order_id: string; kind: 'redispatch' | 'reschedule'; info: DispatchResult }[]>(
+    'no_master_recheck', {},
+  );
+  for ( const c of rechecked ) {
+    if ( c.kind === 'reschedule' ) {
+      await push( c.info.customer_line_user_id ?? '', [ rescheduleFlex( c.order_id, c.info.slot_start!, c.info.slot_end!, true )]);
+    }
+  }
+  result.rechecked = rechecked.map(( c ) => ({ order_id: c.order_id, kind: c.kind }));
+
+  // 3. 逾時改派、待派單補派（含上一步原時段又有人能接的單）
   const expired = await rpc<string[]>( 'dispatch_expire', {});
   const ids = [ ...new Set( expired )]; // 保險起見去掉重複的訂單 id
   const dispatched = [];
@@ -343,12 +381,18 @@ async function tick() {
   }
   result.dispatched = dispatched;
 
-  // 3. 案主一直沒回應 → 自動撤單
-  const cancelled = await rpc<{ order_id: string; customer_line_user_id: string }[]>( 'auto_cancel_unanswered', {});
+  // 4. 自動撤單：案主一直沒回應（原時段開始前）、或沒有師傅能接且平台沒能在期限內安排
+  const cancelled = await rpc<{ order_id: string; customer_line_user_id: string; no_master: boolean }[]>(
+    'auto_cancel_unanswered', {},
+  );
   for ( const c of cancelled ) {
     await push( c.customer_line_user_id, [{
       type: 'text',
-      text: '您的預約因為沒有師傅排得進、且在時段開始前沒有收到您的回覆，系統已自動取消，不收任何費用，預授權已解除（額度釋放時間依發卡銀行而定）。',
+      text: c.no_master
+        ? '很抱歉，目前這一區暫時沒有師傅能接這類工作，已為您取消預約，不收任何費用，預授權已解除' +
+          '（額度釋放時間依發卡銀行而定）。之後有師傅加入或空出時間，歡迎再預約。'
+        : '您的預約因為沒有師傅排得進、且在時段開始前沒有收到您的回覆，系統已自動取消，不收任何費用，預授權已解除' +
+          '（額度釋放時間依發卡銀行而定）。',
     }]);
   }
   result.auto_cancelled = cancelled.length;
@@ -576,18 +620,24 @@ function offerFlex( orderId: string, r: DispatchResult ): LineMessage {
   };
 }
 
-function rescheduleFlex( orderId: string, start: string, end: string ): LineMessage {
+// fresh：原本「沒有師傅能接」，平台安排後有其他時段可選了
+function rescheduleFlex( orderId: string, start: string, end: string, fresh = false ): LineMessage {
   const slot = slotText( start, end );
   return {
     type: 'flex',
-    altText: `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
+    altText: fresh
+      ? '有師傅可以接您的預約了，請改選時段或取消（不收費）'
+      : `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
     contents: {
       type: 'bubble',
       body: {
         type: 'box', layout: 'vertical', spacing: 'sm',
         contents: [
-          { type: 'text', text: '請改選時段', weight: 'bold', size: 'lg' },
-          { type: 'text', text: `您選的 ${slot} 目前沒有師傅排得進去。`, wrap: true, size: 'sm' },
+          { type: 'text', text: fresh ? '有新的時段可以選了' : '請改選時段', weight: 'bold', size: 'lg' },
+          {
+            type: 'text', wrap: true, size: 'sm',
+            text: fresh ? `${slot} 仍然沒有師傅，但其他時段有師傅可以接了。` : `您選的 ${slot} 目前沒有師傅排得進去。`,
+          },
           { type: 'text', text: '請改選其他時段，或取消預約（不收任何費用）。', wrap: true, size: 'sm' },
           {
             type: 'text', size: 'xs', color: '#888888', wrap: true, margin: 'md',
@@ -600,6 +650,36 @@ function rescheduleFlex( orderId: string, start: string, end: string ): LineMess
         contents: [{
           type: 'button', style: 'primary', color: '#06C755',
           action: { type: 'uri', label: '改時段或取消', uri: liffLink( `/orders/${orderId}/reschedule` )},
+        }],
+      },
+    },
+  };
+}
+
+// 改時段也沒有師傅能接：平台協助安排中，到期自動取消
+function noMasterFlex( orderId: string, until: string ): LineMessage {
+  return {
+    type: 'flex',
+    altText: '目前沒有師傅能接您的預約，平台正在協助安排',
+    contents: {
+      type: 'bubble',
+      body: {
+        type: 'box', layout: 'vertical', spacing: 'sm',
+        contents: [
+          { type: 'text', text: '平台正在協助安排', weight: 'bold', size: 'lg' },
+          { type: 'text', text: '這一區目前沒有師傅能接這類工作，改時段也還沒有空檔。', wrap: true, size: 'sm' },
+          { type: 'text', text: '有師傅能接時，會再用 LINE 通知您。', wrap: true, size: 'sm' },
+          {
+            type: 'text', size: 'xs', color: '#888888', wrap: true, margin: 'md',
+            text: `${deadlineText( until )} 前仍無法安排，系統會自動取消並解除預授權，不收任何費用。您也可以現在取消。`,
+          },
+        ],
+      },
+      footer: {
+        type: 'box', layout: 'vertical',
+        contents: [{
+          type: 'button', style: 'secondary',
+          action: { type: 'uri', label: '查看或取消', uri: liffLink( `/orders/${orderId}/reschedule` )},
         }],
       },
     },

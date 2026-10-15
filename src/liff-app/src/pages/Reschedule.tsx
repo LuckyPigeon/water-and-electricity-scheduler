@@ -1,13 +1,15 @@
 // 案主改時段或撤單 /orders/:id/reschedule（C-17）
 // 所有候選師傅都排不進、或隔天單到 21:00 還沒人接時，系統推播這頁的連結。
 // - 改時段：照一般下單規則，且只能選在原預授權有效期限內；沿用原預授權；改完重新派單
+//   拒絕或逾時過這張單的師傅不算空檔（換時段可以再派的「這個時段不行」除外）
+// - 改時段也沒有師傅能接（no_master_until）：平台協助安排中，到期自動取消；案主可以先取消
 // - 撤單：不收費，立即解除預授權
 // - 一直沒回應：原時段開始前系統自動撤單
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import SlotPicker, { type PickedSlot } from '../components/SlotPicker';
 import { kickDispatch } from '../lib/dispatch';
-import { slotText, taipeiParts } from '../lib/format';
+import { shortTime, slotText, taipeiParts } from '../lib/format';
 import { supabase } from '../lib/supabase';
 
 interface Order {
@@ -20,6 +22,7 @@ interface Order {
   slot_end: string;
   status: string;
   needs_reschedule_at: string | null;
+  no_master_until: string | null;
 }
 
 const SLOT_CODE: Record<string, string> = { '09': 'morning', '13': 'afternoon', '18': 'evening' };
@@ -37,7 +40,7 @@ export default function Reschedule() {
   useEffect(() => {
     Promise.all([
       supabase.from( 'orders' )
-        .select( 'id, category, district, lat, lng, slot_start, slot_end, status, needs_reschedule_at' )
+        .select( 'id, category, district, lat, lng, slot_start, slot_end, status, needs_reschedule_at, no_master_until' )
         .eq( 'id', id! ).maybeSingle(),
       supabase.rpc( 'preauth_last_date', { p_order_id: id }),
     ]).then(([ o, d ]) => {
@@ -124,10 +127,18 @@ export default function Reschedule() {
   return (
     <div className="page with-footer">
       <h1>改時段或取消</h1>
-      <div className="geo-warn">
-        您選的 <strong>{ slotText( order.slot_start, order.slot_end )}</strong> 目前沒有師傅排得進去。
-        請改選其他時段，或取消預約（不收任何費用）。若在原時段開始前沒有回覆，系統會自動取消並解除預授權。
-      </div>
+      { order.no_master_until ? (
+        <div className="geo-warn">
+          這一區目前沒有師傅能接這類工作，改時段也還沒有空檔，平台正在協助安排；有師傅能接時會再用 LINE 通知您。
+          <strong>{ shortTime( order.no_master_until )}</strong> 前仍無法安排，系統會自動取消並解除預授權，不收任何費用。
+          您也可以現在取消。
+        </div>
+      ) : (
+        <div className="geo-warn">
+          您選的 <strong>{ slotText( order.slot_start, order.slot_end )}</strong> 目前沒有師傅排得進去。
+          請改選其他時段，或取消預約（不收任何費用）。若在原時段開始前沒有回覆，系統會自動取消並解除預授權。
+        </div>
+      )}
 
       <SlotPicker
         district={ order.district }
@@ -141,6 +152,7 @@ export default function Reschedule() {
         }}
         lastDate={ lastDate }
         exclude={{ date: orig.date, code: SLOT_CODE[ orig.time.slice( 0, 2 )] ?? '' }}
+        orderId={ order.id }
       />
       { lastDate && (
         <p className="muted small">預授權有效期限內才能改（{ Number( lastDate.slice( 5, 7 ))}/{ Number( lastDate.slice( 8 ))} 以前），沿用原本的預授權。</p>

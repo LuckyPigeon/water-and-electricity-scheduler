@@ -42,21 +42,26 @@ export interface RespondResult {
 export const acceptOffer = ( orderId: string, duration: number, note: string ) =>
   invoke<RespondResult>({ action: 'respond', order_id: orderId, decision: 'accept', duration, note });
 
-export const declineOffer = ( orderId: string ) =>
-  invoke<RespondResult>({ action: 'respond', order_id: orderId, decision: 'decline' });
+// 拒絕原因：slot 這個時段不行（案主改時段後可能再派給他）／order 不接這張單（不會再派給他）
+export type DeclineScope = 'slot' | 'order';
+
+export const declineOffer = ( orderId: string, scope: DeclineScope ) =>
+  invoke<RespondResult>({ action: 'respond', order_id: orderId, decision: 'decline', scope });
 
 export const reportUnable = ( orderId: string, reason: string ) =>
   invoke<{ outcome: 'recorded' | 'not_allowed' }>({ action: 'unable', order_id: orderId, reason });
 
 export const orsSelftest = () => invoke<Record<string, unknown>>({ action: 'ors_selftest' });
 
-// 時段頁「已排滿」：這一天每個時段是否還有師傅有容量（資料庫估算，不呼叫 ORS）
+// 時段頁「已排滿」：這一天每個時段是否還有師傅能接（資料庫估算，不呼叫 ORS）
+// orderId：改時段時帶入，拒絕或逾時過這張單的師傅不算
 export async function slotAvailability( args: {
   district: string;
   category: string;
   lat: number;
   lng: number;
   date: string;
+  orderId?: string;
 }): Promise<Record<string, boolean>> {
   const { data, error } = await supabase.rpc( 'slot_availability', {
     p_district: args.district,
@@ -64,6 +69,7 @@ export async function slotAvailability( args: {
     p_lat: args.lat,
     p_lng: args.lng,
     p_date: args.date,
+    ...( args.orderId ? { p_order_id: args.orderId } : {}),
   });
   if ( error ) {
     throw new Error( '讀取時段狀態失敗：' + error.message );

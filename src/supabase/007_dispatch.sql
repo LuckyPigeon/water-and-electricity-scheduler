@@ -7,6 +7,8 @@
 --   - 接單時 ORS 試排（由 Edge Function dispatch 呼叫 ORS），每次試排寫入 dispatch_trials
 --   - 所有候選師傅都排不進、或隔天單到 21:00 還沒人接 → 推播案主改時段或撤單
 --   - 案主一直沒回應 → 原時段開始前自動撤單、解除預授權
+--   - 師傅拒絕分兩種：這個時段不行（改時段後可以再派）／不接這張單（10/15 決定，原 010 已併入）
+--   - 改時段也沒有任何師傅能接 → 先通知管理者，到期仍沒安排好才自動撤單（10/15 決定）
 --
 -- 分工：
 --   資料庫（本檔）：所有狀態流轉與判斷，函式只開放給 service_role（Edge Function）呼叫；
@@ -42,8 +44,10 @@ create table if not exists public.dispatch_settings (
   clock_start            time    not null default '08:00',  -- 回應時限只在這段時間計時
   clock_end              time    not null default '21:00',
   dispatch_cutoff        time    not null default '21:00',  -- 隔天單的派單截止（之後只排已接單的）
+  no_master_grace_min    int     not null default 720,      -- 沒有師傅能接時，平台協助安排的時間（最晚到原時段開始前）
   updated_at             timestamptz not null default now()
 );
+alter table public.dispatch_settings add column if not exists no_master_grace_min int not null default 720;  -- 已建表的資料庫補欄位
 insert into public.dispatch_settings (id) values (1) on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------
@@ -64,6 +68,11 @@ create table if not exists public.master_weekly_slots (
 -- ---------------------------------------------------------------------
 alter table public.dispatch_offers add column if not exists deadline_at timestamptz;  -- 只在 08:00～21:00 計時滿 30 分鐘
 alter table public.dispatch_offers add column if not exists close_note  text;         -- 例：拒絕、逾時、試排排不進、21:00 截止
+alter table public.dispatch_offers add column if not exists slot_start    timestamptz;  -- 派出當時訂單的時段開始時間（條件 5 判斷同一時段）
+alter table public.dispatch_offers add column if not exists decline_scope text;         -- 拒絕原因：slot 這個時段不行／order 不接這張單
+alter table public.dispatch_offers drop constraint if exists dispatch_offers_decline_scope_check;
+alter table public.dispatch_offers add constraint dispatch_offers_decline_scope_check
+  check (decline_scope in ('slot', 'order'));
 
 -- ---------------------------------------------------------------------
 -- 4. dispatch_trials：每次接單試排一筆（第八章「估算準確度」指標）
@@ -88,8 +97,15 @@ create index if not exists dispatch_trials_order_idx on public.dispatch_trials (
 alter table public.orders add column if not exists needs_reschedule_at timestamptz;  -- 已推播案主改時段或撤單
 alter table public.orders add column if not exists reschedule_count    int not null default 0;
 alter table public.orders add column if not exists accepted_at         timestamptz;
+alter table public.orders add column if not exists no_master_until     timestamptz;  -- 沒有師傅能接：到這個時間還沒安排好就自動撤單
 create index if not exists orders_needs_reschedule_idx on public.orders (needs_reschedule_at)
   where needs_reschedule_at is not null;
+
+-- 回傳型別或參數在 10/15 改過：重複執行本檔時先刪掉舊版（避免留下兩個同名函式）
+drop function if exists public.slot_availability(text, text, double precision, double precision, date);
+drop function if exists public.offer_release(uuid, uuid, text, text, timestamptz);
+drop function if exists public.dispatch_cutoff_sweep(timestamptz);
+drop function if exists public.auto_cancel_unanswered(timestamptz);
 
 -- =====================================================================
 -- 共用小函式
@@ -259,6 +275,36 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- =====================================================================
+-- 派單條件 5：這位師傅還能不能收到這張單的這個時段
+--   不能：正在等他回覆或已接、逾時、拒絕「不接這張單」
+--   同一個時段不能、換時段可以：拒絕「這個時段不行」、試排排不進、21:00 截止撤回（10/13、10/15 決定）
+-- =====================================================================
+create or replace function public.offer_blocks(p_order_id uuid, p_master uuid, p_slot_start timestamptz)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from dispatch_offers d
+    where d.order_id = p_order_id and d.master_id = p_master
+      and (d.response::text in ('pending', 'accepted', 'timeout')
+           or (d.response::text = 'declined' and coalesce(d.decline_scope, 'order') = 'order')
+           or d.slot_start = p_slot_start));
+$$;
+
+-- 某個時段有沒有任何師傅能接（條件 1～4；帶 p_order_id 時再加條件 5）
+create or replace function public.slot_has_master(
+  p_district text, p_category text, p_lat double precision, p_lng double precision, p_duration int,
+  p_slot_start timestamptz, p_slot_end timestamptz, p_order_id uuid default null
+) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from master_profiles mp
+    where master_basic_ok(mp.user_id, p_district, p_category, p_slot_start)
+      and (p_order_id is null or not offer_blocks(p_order_id, mp.user_id, p_slot_start))
+      and (master_slot_estimate(mp.user_id, p_slot_start, p_slot_end, p_lat, p_lng, p_duration, p_order_id)
+           ->> 'ok')::boolean);
+$$;
+
+-- =====================================================================
 -- 候選師傅（派單條件 1～5），依距離排序：離師傅當天行程最近者優先；當天無行程以出發地點計算
 -- =====================================================================
 create or replace function public.dispatch_candidates(p_order_id uuid)
@@ -282,11 +328,7 @@ begin
              km_between(o.lat, o.lng, mp.start_lat, mp.start_lng)) as dist
     from master_profiles mp
     where master_basic_ok(mp.user_id, o.district, o.category, o.slot_start)
-      -- 條件 5：沒拒絕、逾時、試排排不進過這張單（也排除正在等他回覆或已接的）。
-      -- 被 21:00 截止撤回（withdrawn）的不算：案主改時段後可以再派給他（10/13 決定，封測再看成效）
-      and not exists (select 1 from dispatch_offers d
-                      where d.order_id = o.id and d.master_id = mp.user_id
-                        and d.response::text <> 'withdrawn')
+      and not offer_blocks(o.id, mp.user_id, o.slot_start)                -- 條件 5
   )
   select c.mid, c.dist, e.est
   from c
@@ -299,28 +341,33 @@ begin
 end $$;
 
 -- =====================================================================
--- 時段頁「已排滿」（C-04）：這一天每個時段是否還有任何師傅有容量
---   案主在選時段前已填好地址與分類，用分類預設施工時間估算
+-- 時段頁「已排滿」（C-04）：這一天每個時段是否還有任何師傅能接
+--   下單時：用分類預設施工時間估算
+--   改時段時（p_order_id）：用這張單的施工時間，且拒絕或逾時過這張單的師傅不算（條件 5）
 -- =====================================================================
 create or replace function public.slot_availability(
-  p_district text, p_category text, p_lat double precision, p_lng double precision, p_date date
+  p_district text, p_category text, p_lat double precision, p_lng double precision, p_date date,
+  p_order_id uuid default null
 ) returns table (slot_code text, available boolean)
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_dur int;
 begin
   if auth.uid() is null then raise exception '請先登入'; end if;
-  select default_duration_min into v_dur from category_defaults where code = p_category;
+  if p_order_id is not null then
+    select coalesce(o.estimated_duration, o.default_duration) into v_dur from orders o
+     where o.id = p_order_id and (o.customer_id = auth.uid() or is_admin());
+    if not found then raise exception '找不到這筆訂單' using errcode = 'P0002'; end if;
+  end if;
+  if v_dur is null then
+    select default_duration_min into v_dur from category_defaults where code = p_category;
+  end if;
   v_dur := coalesce(v_dur, 60);
 
   return query
   select ts.code,
-         exists (
-           select 1 from master_profiles mp
-           where master_basic_ok(mp.user_id, p_district, p_category, taipei_ts(p_date, ts.start_time))
-             and (master_slot_estimate(mp.user_id, taipei_ts(p_date, ts.start_time), taipei_ts(p_date, ts.end_time),
-                                       p_lat, p_lng, v_dur) ->> 'ok')::boolean
-         )
+         slot_has_master(p_district, p_category, p_lat, p_lng, v_dur,
+                         taipei_ts(p_date, ts.start_time), taipei_ts(p_date, ts.end_time), p_order_id)
   from time_slots ts
   where ts.is_active
   order by ts.sort_order;
@@ -341,10 +388,76 @@ begin
 end $$;
 
 -- =====================================================================
+-- 改時段還有幾個時段派得出去：下單規則內（check_booking）、預授權期限內、不含原時段
+-- =====================================================================
+create or replace function public.reschedule_options(p_order_id uuid, p_at timestamptz default now())
+returns int
+language plpgsql stable security definer set search_path = public as $$
+declare
+  o       orders;
+  v_today date := (p_at at time zone 'Asia/Taipei')::date;
+  v_last  date;
+  v_n     int;
+begin
+  select * into o from orders where id = p_order_id;
+  if not found then return 0; end if;
+  -- 預授權有效期限（與 customer_reschedule 相同：預授權後 7 天內）
+  v_last := (coalesce((select min(created_at) from payment_events where order_id = o.id and action = 'authorize'),
+                      o.created_at) at time zone 'Asia/Taipei')::date + 7;
+
+  select count(*) into v_n
+  from generate_series(1, 7) g(n)                       -- 明天起 7 天內（下單規則），再由 check_booking 把關
+  cross join time_slots ts
+  cross join lateral (select taipei_ts(v_today + g.n, ts.start_time) as s,
+                             taipei_ts(v_today + g.n, ts.end_time)   as e) x
+  where ts.is_active
+    and v_today + g.n <= v_last
+    and x.s <> o.slot_start
+    and check_booking(o.district, x.s, x.e, p_at) is null
+    and slot_has_master(o.district, o.category, o.lat, o.lng, coalesce(o.estimated_duration, o.default_duration, 60),
+                        x.s, x.e, o.id);
+  return v_n;
+end $$;
+
+-- =====================================================================
+-- 派不出去：標記等待案主改時段；預授權期限內完全沒有時段派得出去 → 「沒有師傅能接」
+--   no_master_until = 自動取消時間（預設 12 小時後，最晚原時段開始前），Edge Function 推播管理者與案主
+-- =====================================================================
+create or replace function public.mark_needs_reschedule(p_order_id uuid, p_reason text, p_at timestamptz default now())
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  s       dispatch_settings;
+  o       orders;
+  v_opts  int;
+  v_until timestamptz;
+begin
+  select * into s from dispatch_settings where id = 1;
+  select * into o from orders where id = p_order_id;
+  v_opts := reschedule_options(p_order_id, p_at);
+  if v_opts = 0 then
+    v_until := least(o.slot_start - interval '5 minutes', p_at + make_interval(mins => s.no_master_grace_min));
+  end if;
+  update orders set status = 'pending_dispatch', assigned_master_id = null,
+                    needs_reschedule_at = p_at, no_master_until = v_until
+   where id = p_order_id;
+  return jsonb_build_object(
+    'outcome', 'no_candidate', 'reason', p_reason, 'options', v_opts, 'no_master_until', v_until,
+    'customer_line_user_id', (select line_user_id from users where id = o.customer_id),
+    'slot_start', o.slot_start, 'slot_end', o.slot_end,
+    'category', (select name from category_defaults where code = o.category), 'district', o.district,
+    'admin_line_user_ids', case when v_opts = 0
+      then (select coalesce(jsonb_agg(line_user_id), '[]') from users where role = 'admin')
+      else '[]'::jsonb end);
+end $$;
+
+-- =====================================================================
 -- 派單：挑一位候選師傅並派出（Edge Function 再發 LINE 推播）
 --   回傳 outcome：
 --     offered       已派出（master_line_user_id 給推播用）
---     no_candidate  沒有候選師傅了 → 已標記 needs_reschedule_at，Edge Function 推播案主改時段或撤單
+--     no_candidate  沒有候選師傅了（mark_needs_reschedule 的回傳）：reason = cutoff（已過 21:00 截止）／slot_full；
+--                   no_master_until 有值 = 改時段也沒有師傅能接 → Edge Function 推播管理者與案主
+--                   否則 → Edge Function 推播案主改時段或撤單
 --     skipped       訂單不在可派單狀態（已派出、已接單、已取消、尚未預授權、等待案主改時段…）
 -- =====================================================================
 create or replace function public.dispatch_next(p_order_id uuid, p_at timestamptz default now())
@@ -375,25 +488,22 @@ begin
   end if;
 
   if v_master is null then
-    update orders set needs_reschedule_at = p_at, assigned_master_id = null where id = p_order_id;
-    return jsonb_build_object(
-      'outcome', 'no_candidate',
-      'reason', case when v_cut then 'cutoff' else 'no_master' end,
-      'customer_line_user_id', (select line_user_id from users where id = o.customer_id),
-      'slot_start', o.slot_start, 'slot_end', o.slot_end);
+    return mark_needs_reschedule(p_order_id, case when v_cut then 'cutoff' else 'slot_full' end, p_at);
   end if;
 
   v_dl := offer_deadline(p_at);
-  -- 曾被 21:00 截止撤回的師傅再次派到：沿用同一筆（unique(order_id, master_id)），重設為等待回應，
-  -- close_note 留下撤回紀錄
-  insert into dispatch_offers (order_id, master_id, offered_at, deadline_at)
-  values (p_order_id, v_master, p_at, v_dl)
+  -- 同一位師傅再次派到（之前是「這個時段不行」、試排排不進、21:00 截止撤回，案主改了時段）：
+  -- 沿用同一筆（unique(order_id, master_id)），重設為等待回應，close_note 留前次紀錄
+  insert into dispatch_offers (order_id, master_id, offered_at, deadline_at, slot_start)
+  values (p_order_id, v_master, p_at, v_dl, o.slot_start)
   on conflict (order_id, master_id) do update
-     set offered_at = excluded.offered_at, deadline_at = excluded.deadline_at,
-         response = 'pending', responded_at = null,
-         close_note = '曾於 ' || to_char(dispatch_offers.responded_at at time zone 'Asia/Taipei', 'MM/DD HH24:MI')
-                      || ' 因 21:00 截止撤回，改時段後重新派出'
-   where dispatch_offers.response::text = 'withdrawn'
+     set offered_at = excluded.offered_at, deadline_at = excluded.deadline_at, slot_start = excluded.slot_start,
+         response = 'pending', responded_at = null, decline_scope = null,
+         close_note = '前次 ' || coalesce(to_char(dispatch_offers.responded_at at time zone 'Asia/Taipei', 'MM/DD HH24:MI'), '')
+                      || '「' || coalesce(dispatch_offers.close_note, dispatch_offers.response::text)
+                      || '」，改時段後重新派出'
+   where dispatch_offers.response::text in ('withdrawn', 'unschedulable')
+      or (dispatch_offers.response::text = 'declined' and dispatch_offers.decline_scope = 'slot')
   returning id into v_offer;
 
   update orders set status = 'dispatched', assigned_master_id = v_master where id = p_order_id;
@@ -525,11 +635,13 @@ begin
 end $$;
 
 -- =====================================================================
--- 師傅沒接成：拒絕（declined）或系統估錯排不進（unschedulable）→ 訂單回到待派單
+-- 師傅沒接成：拒絕（declined）、系統估錯排不進（unschedulable）、逾時（timeout）→ 訂單回到待派單
+--   p_scope：拒絕原因 slot（這個時段不行）／order（不接這張單，預設）
 --   之後由 Edge Function 呼叫 dispatch_next 改派下一位
 -- =====================================================================
 create or replace function public.offer_release(
-  p_order_id uuid, p_master uuid, p_response text, p_note text default null, p_at timestamptz default now()
+  p_order_id uuid, p_master uuid, p_response text, p_note text default null, p_at timestamptz default now(),
+  p_scope text default null
 ) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -537,6 +649,9 @@ declare
 begin
   if p_response not in ('declined', 'unschedulable', 'timeout') then
     raise exception 'p_response 只能是 declined / unschedulable / timeout';
+  end if;
+  if p_scope is not null and p_scope not in ('slot', 'order') then
+    raise exception 'p_scope 只能是 slot / order';
   end if;
   v_state := offer_state(p_order_id, p_master, p_at);
   -- 逾時但 tick 還沒處理到：一樣當逾時結束
@@ -547,7 +662,9 @@ begin
   end if;
 
   update dispatch_offers
-     set response = p_response::offer_response, responded_at = p_at, close_note = p_note
+     set response = p_response::offer_response, responded_at = p_at, close_note = p_note,
+         decline_scope = case when p_response = 'declined' then coalesce(p_scope, 'order') end,
+         slot_start = coalesce(slot_start, (select slot_start from orders where id = p_order_id))
    where order_id = p_order_id and master_id = p_master and response = 'pending';
 
   update orders set status = 'pending_dispatch', assigned_master_id = null
@@ -583,10 +700,10 @@ end $$;
 -- =====================================================================
 -- 排程器：21:00 派單截止
 --   隔天（或更早）時段的單在截止時還沒有人接 → 撤回派出中的通知、標記等待案主改時段
---   回傳要推播案主的訂單
+--   回傳要推播的訂單（info = mark_needs_reschedule 的回傳）
 -- =====================================================================
 create or replace function public.dispatch_cutoff_sweep(p_at timestamptz default now())
-returns table (order_id uuid, customer_line_user_id text, slot_start timestamptz, slot_end timestamptz)
+returns table (order_id uuid, customer_line_user_id text, info jsonb)
 language plpgsql security definer set search_path = public as $$
 declare
   s dispatch_settings;
@@ -594,7 +711,7 @@ declare
 begin
   select * into s from dispatch_settings where id = 1;
   for r in
-    select o.id, o.customer_id, o.slot_start, o.slot_end from orders o
+    select o.id from orders o
     where o.status in ('pending_dispatch', 'dispatched')
       and o.payment_status = 'authorized'
       and o.needs_reschedule_at is null
@@ -603,39 +720,81 @@ begin
   loop
     update dispatch_offers set response = 'withdrawn', responded_at = p_at, close_note = '21:00 派單截止'
      where dispatch_offers.order_id = r.id and response = 'pending';
-    update orders set status = 'pending_dispatch', assigned_master_id = null, needs_reschedule_at = p_at
-     where id = r.id;
+    info := mark_needs_reschedule(r.id, 'cutoff', p_at);
     order_id := r.id;
-    customer_line_user_id := (select line_user_id from users where id = r.customer_id);
-    slot_start := r.slot_start;
-    slot_end := r.slot_end;
+    customer_line_user_id := info ->> 'customer_line_user_id';
     return next;
   end loop;
 end $$;
 
 -- =====================================================================
--- 排程器：案主一直沒回應 → 原時段開始前自動撤單、解除預授權
---   （tick 每 5 分鐘，時段開始前 5 分鐘內處理）
+-- 排程器：「沒有師傅能接」的單重新檢查（師傅開放了時段、調整了私人行程、或有新師傅加入）
+--   redispatch  原時段現在有人能接 → 清掉等待狀態，同一次 tick 由 dispatch_expire 撿起來重新派單
+--   reschedule  原時段還是沒人，但有其他時段可選 → 改回一般「等案主改時段」，推播案主
+-- =====================================================================
+create or replace function public.no_master_recheck(p_at timestamptz default now())
+returns table (order_id uuid, kind text, info jsonb)
+language plpgsql security definer set search_path = public as $$
+declare
+  s      dispatch_settings;
+  r      record;
+  v_opts int;
+begin
+  select * into s from dispatch_settings where id = 1;
+  for r in
+    select o.id, o.customer_id, o.slot_start, o.slot_end from orders o
+    where o.no_master_until is not null and o.no_master_until > p_at
+      and o.needs_reschedule_at is not null and o.status = 'pending_dispatch'
+    for update
+  loop
+    order_id := r.id;
+    if p_at < taipei_ts((r.slot_start at time zone 'Asia/Taipei')::date - 1, s.dispatch_cutoff)
+       and exists (select 1 from dispatch_candidates(r.id)) then
+      update orders set needs_reschedule_at = null, no_master_until = null where id = r.id;
+      kind := 'redispatch';
+      info := '{}';
+      return next;
+    else
+      v_opts := reschedule_options(r.id, p_at);
+      if v_opts > 0 then
+        update orders set no_master_until = null, needs_reschedule_at = p_at where id = r.id;
+        kind := 'reschedule';
+        info := jsonb_build_object(
+          'customer_line_user_id', (select line_user_id from users where id = r.customer_id),
+          'slot_start', r.slot_start, 'slot_end', r.slot_end, 'options', v_opts);
+        return next;
+      end if;
+    end if;
+  end loop;
+end $$;
+
+-- =====================================================================
+-- 排程器：自動撤單、解除預授權
+--   一般「等案主改時段」：案主一直沒回應 → 原時段開始前（tick 每 5 分鐘，開始前 5 分鐘內處理）
+--   「沒有師傅能接」：到 no_master_until 平台仍沒安排好
 -- =====================================================================
 create or replace function public.auto_cancel_unanswered(p_at timestamptz default now())
-returns table (order_id uuid, customer_line_user_id text)
+returns table (order_id uuid, customer_line_user_id text, no_master boolean)
 language plpgsql security definer set search_path = public as $$
 declare
   r record;
 begin
   for r in
-    select o.id, o.customer_id from orders o
+    select o.id, o.customer_id, o.no_master_until from orders o
     where o.needs_reschedule_at is not null
       and o.status = 'pending_dispatch'
-      and o.slot_start <= p_at + interval '5 minutes'
+      and (o.slot_start <= p_at + interval '5 minutes' or o.no_master_until <= p_at)
     for update
   loop
     update orders set status = 'cancelled', cancelled_at = p_at,
-                      cancel_reason = '沒有師傅排得進，案主未在時段開始前回覆（系統自動撤單）'
+                      cancel_reason = case when r.no_master_until is not null
+                        then '沒有師傅能接，平台未能在期限內安排（系統自動撤單）'
+                        else '沒有師傅排得進，案主未在時段開始前回覆（系統自動撤單）' end
      where id = r.id;
     perform mock_void(r.id);
     order_id := r.id;
     customer_line_user_id := (select line_user_id from users where id = r.customer_id);
+    no_master := r.no_master_until is not null;
     return next;
   end loop;
 end $$;
@@ -644,7 +803,7 @@ end $$;
 -- 案主：改時段（C-17）
 --   只能在「等待案主改時段」時改；新時段照一般下單規則（trigger 呼叫 check_booking），
 --   且只能選在原預授權有效期限內（預授權後 7 天內）；沿用原預授權。
---   改完回到待派單，前端再呼叫 Edge Function dispatch（kick）重新派單。
+--   改完回到待派單（也清掉「沒有師傅能接」），前端再呼叫 Edge Function dispatch（kick）重新派單。
 -- =====================================================================
 create or replace function public.customer_reschedule(p_order_id uuid, p_slot_start timestamptz, p_slot_end timestamptz)
 returns void
@@ -669,7 +828,7 @@ begin
 
   update orders
      set slot_start = p_slot_start, slot_end = p_slot_end,      -- trigger 會檢查一般下單規則
-         needs_reschedule_at = null, reschedule_count = reschedule_count + 1
+         needs_reschedule_at = null, no_master_until = null, reschedule_count = reschedule_count + 1
    where id = p_order_id;
 end $$;
 
@@ -762,13 +921,17 @@ begin
     'boundary_min(int)', 'taipei_ts(date,time)', 'offer_deadline(timestamptz)', 'est_drive_min(double precision)',
     'master_day_points(uuid,date,uuid)',
     'master_slot_estimate(uuid,timestamptz,timestamptz,double precision,double precision,int,uuid)',
-    'master_basic_ok(uuid,text,text,timestamptz)', 'dispatch_candidates(uuid)',
-    'slot_availability(text,text,double precision,double precision,date)',
+    'master_basic_ok(uuid,text,text,timestamptz)', 'offer_blocks(uuid,uuid,timestamptz)',
+    'slot_has_master(text,text,double precision,double precision,int,timestamptz,timestamptz,uuid)',
+    'dispatch_candidates(uuid)',
+    'slot_availability(text,text,double precision,double precision,date,uuid)',
+    'reschedule_options(uuid,timestamptz)', 'mark_needs_reschedule(uuid,text,timestamptz)',
     'mock_void(uuid)', 'dispatch_next(uuid,timestamptz)', 'offer_state(uuid,uuid,timestamptz)',
     'my_offer_state(uuid)', 'trial_payload(uuid,uuid,int)',
     'record_trial(uuid,uuid,boolean,boolean,int,boolean,text,jsonb)',
-    'offer_accept(uuid,uuid,int,text,timestamptz)', 'offer_release(uuid,uuid,text,text,timestamptz)',
-    'dispatch_expire(timestamptz)', 'dispatch_cutoff_sweep(timestamptz)', 'auto_cancel_unanswered(timestamptz)',
+    'offer_accept(uuid,uuid,int,text,timestamptz)', 'offer_release(uuid,uuid,text,text,timestamptz,text)',
+    'dispatch_expire(timestamptz)', 'dispatch_cutoff_sweep(timestamptz)', 'no_master_recheck(timestamptz)',
+    'auto_cancel_unanswered(timestamptz)',
     'customer_reschedule(uuid,timestamptz,timestamptz)', 'preauth_last_date(uuid)', 'customer_withdraw(uuid)',
     'master_unable(uuid,uuid,text,timestamptz)']
   loop
@@ -778,7 +941,8 @@ begin
 end $$;
 
 -- 登入者可以呼叫的（函式內檢查身分）
-grant execute on function public.slot_availability(text, text, double precision, double precision, date) to authenticated;
+grant execute on function public.slot_availability(text, text, double precision, double precision, date, uuid)
+  to authenticated;
 grant execute on function public.customer_reschedule(uuid, timestamptz, timestamptz) to authenticated;
 grant execute on function public.customer_withdraw(uuid) to authenticated;
 grant execute on function public.preauth_last_date(uuid) to authenticated;
@@ -788,5 +952,6 @@ grant execute on function public.my_offer_state(uuid) to authenticated;
 -- 前端中文對照（補充 002）
 --   offer_response: pending 等待回應 / accepted 接受 / declined 拒絕 / timeout 逾時 /
 --                   unschedulable 試排排不進 / withdrawn 撤回
+--   decline_scope:  slot 這個時段不行 / order 不接這張單
 --   payment_status: voided 已解除預授權（撤單，未收費）
 -- =====================================================================

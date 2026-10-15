@@ -177,3 +177,9 @@ textarea.input { resize: vertical; }
 .mini-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 4px; }
 .mini-table th, .mini-table td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
 .mini-table th { color: var(--muted); font-weight: 500; }
+
+/* 師傅拒絕：選原因 */
+.decline-pick { max-width: 528px; margin: 0 auto; text-align: center; }
+.decline-pick p { margin: 0 0 6px; }
+.decline-pick .pick-row .btn { flex-direction: column; gap: 2px; min-height: 64px; }
+.decline-pick .link-btn { margin-top: 6px; }

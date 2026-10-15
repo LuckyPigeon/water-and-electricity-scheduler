@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import {
-  acceptOffer, declineOffer, OUTCOME_TEXT, reportUnable, type RespondOutcome, type RespondResult,
+  acceptOffer, declineOffer, OUTCOME_TEXT, reportUnable, type DeclineScope, type RespondOutcome, type RespondResult,
 } from '../../lib/dispatch';
 import { propertyText, shortTime, slotText, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
@@ -140,11 +140,11 @@ export default function OfferPage() {
     }
   }
 
-  async function decline() {
+  async function decline( scope: DeclineScope ) {
     setBusy( true );
     setActionError( undefined );
     try {
-      const r = await declineOffer( order!.id );
+      const r = await declineOffer( order!.id, scope );
       setResult( r );
       setConfirmDecline( false );
       await load();
@@ -286,9 +286,22 @@ export default function OfferPage() {
       { deciding && (
         <footer className="footer-bar">
           { confirmDecline ? (
-            <div className="pick-row" style={{ marginTop: 0, maxWidth: 528, margin: '0 auto' }}>
-              <button type="button" className="btn" onClick={() => setConfirmDecline( false )} disabled={ busy }>不要</button>
-              <button type="button" className="btn danger" onClick={ decline } disabled={ busy }>確定拒絕</button>
+            // 拒絕分兩種：這個時段不行 → 案主改時段後可能再派給你；不接這張單 → 不會再派給你
+            <div className="decline-pick">
+              <p className="small muted">拒絕的原因</p>
+              <div className="pick-row" style={{ marginTop: 0 }}>
+                <button type="button" className="btn" onClick={() => decline( 'slot' )} disabled={ busy }>
+                  這個時段不行
+                  <span className="small muted">案主改時段後可能再派給你</span>
+                </button>
+                <button type="button" className="btn" onClick={() => decline( 'order' )} disabled={ busy }>
+                  不接這張單
+                  <span className="small muted">不會再派給你</span>
+                </button>
+              </div>
+              <button type="button" className="link-btn" onClick={() => setConfirmDecline( false )} disabled={ busy }>
+                返回
+              </button>
             </div>
           ) : (
             <div className="pick-row" style={{ marginTop: 0, maxWidth: 528, margin: '0 auto' }}>

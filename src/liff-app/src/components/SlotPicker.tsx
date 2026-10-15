@@ -1,6 +1,7 @@
 // 日期＋時段選擇（下單步驟 3 與案主改時段頁共用）
 // - 日期：明天起、7 天內；每晚 19:00 後不開放隔天；lastDate 可再限制（改時段只能在原預授權期限內）
 // - 打開時一次查好每一天的空檔（資料庫估算）：整天都滿的日期標「已排滿」不能點；全部都滿時直接提示（C-04）
+// - 改時段時帶 orderId：拒絕或逾時過這張單的師傅不算空檔（C-17）
 // - 選了日期後，滿的時段標「已排滿」，並提示這天還有哪些時段可選
 import { useEffect, useMemo, useState } from 'react';
 import { bookableDates, hhmm, taipeiIso } from '../lib/booking';
@@ -24,6 +25,7 @@ interface Props {
   onChange: ( slot: PickedSlot | undefined ) => void;
   lastDate?: string; // YYYY-MM-DD（含）
   exclude?: { date: string; code: string }; // 原本的時段（改時段時不能再選）
+  orderId?: string; // 改時段時：這張單
 }
 
 function toPicked( date: string, s: TimeSlot ): PickedSlot {
@@ -36,7 +38,9 @@ function toPicked( date: string, s: TimeSlot ): PickedSlot {
   };
 }
 
-export default function SlotPicker({ district, category, lat, lng, value, onChange, lastDate, exclude }: Props ) {
+export default function SlotPicker({
+  district, category, lat, lng, value, onChange, lastDate, exclude, orderId,
+}: Props ) {
   const slots = useTimeSlots();
   const { dates, tomorrowClosed } = useMemo(() => {
     const r = bookableDates();
@@ -44,7 +48,7 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
   }, [ lastDate ]);
   // 每天每個時段是否還有師傅有容量；查詢失敗的那天當作都可選（送出時資料庫仍會把關）
   // 結果記住是哪一組條件查的，條件（地址、分類、日期範圍）改了就重查
-  const queryKey = `${district}|${category}|${lat}|${lng}|${dates.map(( d ) => d.date ).join( ',' )}`;
+  const queryKey = `${district}|${category}|${lat}|${lng}|${orderId ?? ''}|${dates.map(( d ) => d.date ).join( ',' )}`;
   const [ loaded, setLoaded ] = useState<{ key: string; avail: Record<string, Record<string, boolean>> }>();
   const avail = loaded?.key === queryKey ? loaded.avail : undefined;
   const [ picked, setPicked ] = useState<string | undefined>( value?.date );
@@ -53,7 +57,7 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
   useEffect(() => {
     let cancelled = false;
     Promise.all( dates.map(( d ) =>
-      slotAvailability({ district, category, lat, lng, date: d.date })
+      slotAvailability({ district, category, lat, lng, date: d.date, orderId })
         .catch(() => ({}) as Record<string, boolean> )
         .then(( r ) => [ d.date, r ] as const ),
     )).then(( rows ) => {
@@ -64,7 +68,7 @@ export default function SlotPicker({ district, category, lat, lng, value, onChan
     return () => {
       cancelled = true;
     };
-  }, [ queryKey, dates, district, category, lat, lng ]);
+  }, [ queryKey, dates, district, category, lat, lng, orderId ]);
 
   const isExcluded = ( d: string, code: string ) => exclude?.date === d && exclude.code === code;
   const isFull = ( d: string, code: string ) => isExcluded( d, code ) || avail?.[ d ]?.[ code ] === false;

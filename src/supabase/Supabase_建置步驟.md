@@ -2,7 +2,7 @@
 
 > 涵蓋 W1 起所有資料庫與 Edge Function 的建置；每週新增的部分在各「Wx 新增」段落。
 >
-> 最後更新：2026/10/14（新增 `009_redispatch_withdrawn.sql`）。2026/10/13（檔名由 `W1_Supabase_建置步驟.md` 改為 `Supabase_建置步驟.md`）。2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/15（新增 `010_decline_scope_no_master.sql`：師傅拒絕分兩種、改時段頁看派單條件 5、沒有師傅能接先通知管理者）。2026/10/14（新增 `009_redispatch_withdrawn.sql`）。2026/10/13（檔名由 `W1_Supabase_建置步驟.md` 改為 `Supabase_建置步驟.md`）。2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
@@ -36,6 +36,7 @@
    - `006_booking_cutoff_19.sql` 已併入 003：**全新專案跳過**；只有 10/11 前就跑過 003 的資料庫才需要補跑 006
 5. 再開一個 New query，把 `007_dispatch.sql` **整份一次貼上** → **Run**（W3 派單；可重複執行）
    - `009_redispatch_withdrawn.sql` 已併入 007：**全新專案跳過**；只有 10/14 前就跑過 007 的資料庫才需要補跑 009
+   - `010_decline_scope_no_master.sql` 已併入 007：**全新專案跳過**；只有 10/15 前就跑過 007 的資料庫才需要補跑 010（009 之後）
 6. 部署 Edge Function `dispatch` 後，把 `008_dispatch_cron.sql` 的 `<CRON_SECRET>` 換掉再執行（見 `functions/dispatch/README.md`）
 
 > ⚠️ **不要把檔案拆成多段分開執行。** 後面的段落依賴前面建好的表與 enum（例如權限段要用到每一張表）；而且 SQL Editor 每次 Run 是一個交易，中間任一行出錯，整次執行全部復原。拆開跑很容易變成「建到一半」，出現 `relation ... does not exist`。之後要分檔，改用 `supabase/migrations/` 編號檔＋Supabase CLI（`supabase db push`），每個檔案都要能獨立執行成功。
@@ -136,13 +137,15 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | Edge Function `dispatch` | 照 `functions/dispatch/README.md` 部署 | 需要 Secrets `LINE_CHANNEL_ACCESS_TOKEN`、`ORS_API_KEY`、`LIFF_URL`、`CRON_SECRET`；**Verify JWT 關閉** |
 | `008_dispatch_cron.sql` | 部署 dispatch 後執行 | 開啟 pg_cron、pg_net，每 5 分鐘呼叫 dispatch 的 tick；密鑰放 Vault |
 | `009_redispatch_withdrawn.sql` | 只有 10/14 前跑過 007 的資料庫要補跑 | 21:00 截止時被撤回派單的師傅（當時還在等他回覆），案主改時段後可以再派給他；拒絕、逾時、排不進的仍排除。沒跑的話，這些師傅改時段後不會再收到這張單 |
+| `010_decline_scope_no_master.sql` | 只有 10/15 前跑過 007 的資料庫要補跑（在 009 之後）；**要跟新版 Edge Function `dispatch` 與前端一起上** | `dispatch_offers` 加 `slot_start`、`decline_scope`（拒絕原因：這個時段不行／不接這張單）；`orders` 加 `no_master_until`；`dispatch_settings` 加 `no_master_grace_min`（預設 720 分）。新函式 `offer_blocks`、`slot_has_master`、`reschedule_options`、`mark_needs_reschedule`、`no_master_recheck`；`slot_availability` 多一個參數 `p_order_id`（改時段頁用），`offer_release` 多 `p_scope`，`dispatch_cutoff_sweep`、`auto_cancel_unanswered` 回傳欄位改了（舊版先刪再建）。舊的拒絕紀錄都當作「不接這張單」 |
 
 **W3 檢查：**
 ```sql
 select proname from pg_proc where pronamespace = 'public'::regnamespace
   and proname in ('dispatch_next','slot_availability','offer_accept','offer_release','dispatch_expire',
-                  'dispatch_cutoff_sweep','auto_cancel_unanswered','customer_reschedule','customer_withdraw') order by 1;  -- 9 筆
-select * from public.dispatch_settings;   -- 1 筆：繞路 1.4、車速 30、每站 10 分、容量 80%、時限 30 分、08:00～21:00
+                  'dispatch_cutoff_sweep','auto_cancel_unanswered','customer_reschedule','customer_withdraw',
+                  'offer_blocks','reschedule_options','mark_needs_reschedule','no_master_recheck') order by 1;  -- 13 筆，不重複
+select * from public.dispatch_settings;   -- 1 筆：繞路 1.4、車速 30、每站 10 分、容量 80%、時限 30 分、08:00～21:00、沒人能接 720 分
 select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 008 後）
 ```
 
