@@ -120,6 +120,9 @@ textarea.input { resize: vertical; }
 }
 .date-chip strong { font-size: 1.05rem; }
 .date-chip.selected { border-color: var(--accent); background: #e9f9ef; color: #047a35; }
+.date-chip:disabled { cursor: default; }
+.date-chip.full { background: #f3f4f6; color: var(--muted); }
+.date-chip .full-text { color: var(--err); }
 .slot-list { display: grid; gap: 8px; }
 .slot-card {
   position: relative; display: flex; justify-content: space-between; align-items: center;
