@@ -21,7 +21,8 @@ export default function StepInfo() {
   const areas = useServiceAreas();
   const [ errors, setErrors ] = useState<Errors>({});
   const [ locating, setLocating ] = useState( false );
-  const [ geoError, setGeoError ] = useState<string>();
+  const [ geoError, setGeoError ] = useState<string>(); // 輸入的地址查不到
+  const [ gpsError, setGpsError ] = useState<string>(); // 「使用目前位置」失敗
   const [ submitting, setSubmitting ] = useState( false );
 
   const { property } = draft;
@@ -43,7 +44,7 @@ export default function StepInfo() {
 
   async function useMyLocation() {
     setLocating( true );
-    setGeoError( undefined );
+    setGpsError( undefined );
     try {
       const pos = await getCurrentPosition();
       const r = await reverseGeocode( pos.lat, pos.lng );
@@ -63,7 +64,7 @@ export default function StepInfo() {
       update({ district: r.district, address: r.street, geo });
       setErrors(( e ) => ({ ...e, district: undefined, address: undefined }));
     } catch ( e ) {
-      setGeoError( e instanceof Error ? e.message : String( e ));
+      setGpsError( e instanceof Error ? e.message : String( e ));
     } finally {
       setLocating( false );
     }
@@ -185,6 +186,8 @@ export default function StepInfo() {
         <button type="button" className="btn block" onClick={ useMyLocation } disabled={ locating }>
           { locating ? '定位中…' : '📍 使用目前位置（人在現場時）' }
         </button>
+        { /* 定位錯誤緊接在按鈕下方，按了沒反應時才看得到原因 */ }
+        { gpsError && <p className="field-error">{ gpsError }</p> }
         <p className="muted small">或手動選擇行政區並輸入地址（目前服務台中市以下行政區）</p>
         <Chips
           columns={ 4 }

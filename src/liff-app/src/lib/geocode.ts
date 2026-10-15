@@ -39,18 +39,28 @@ export const reverseGeocode = ( lat: number, lng: number ) => call({ lat, lng })
 export function getCurrentPosition(): Promise<{ lat: number; lng: number }> {
   return new Promise(( resolve, reject ) => {
     if ( !navigator.geolocation ) {
-      return reject( new Error( '此裝置不支援定位' ));
+      return reject( new Error( '此裝置不支援定位，請直接輸入地址' ));
     }
+    // 自己再加一層時限：瀏覽器的 timeout 不含「等使用者允許權限」的時間，
+    // 部分 Android 的 LINE 內建瀏覽器連權限詢問都不會跳，請求會一直卡住、沒有任何回應
+    const timer = setTimeout(() => {
+      reject( new Error( '定位沒有回應。請確認手機已允許 LINE 使用位置（設定 → 應用程式 → LINE → 權限 → 位置），或直接輸入地址' ));
+    }, 20000 );
     navigator.geolocation.getCurrentPosition(
-      ( p ) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      ( e ) =>
+      ( p ) => {
+        clearTimeout( timer );
+        resolve({ lat: p.coords.latitude, lng: p.coords.longitude });
+      },
+      ( e ) => {
+        clearTimeout( timer );
         reject(
           new Error(
             e.code === e.PERMISSION_DENIED
               ? '沒有定位權限。請到手機設定允許 LINE 使用位置，或直接輸入地址'
               : '定位失敗，請到戶外或改為直接輸入地址',
           ),
-        ),
+        );
+      },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   });
