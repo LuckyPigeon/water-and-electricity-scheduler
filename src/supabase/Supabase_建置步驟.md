@@ -138,6 +138,16 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `008_dispatch_cron.sql` | 部署 dispatch 後執行 | 開啟 pg_cron、pg_net，每 5 分鐘呼叫 dispatch 的 tick；密鑰放 Vault |
 | `009_redispatch_withdrawn.sql` | 只有 10/14 前跑過 007 的資料庫要補跑 | 21:00 截止時被撤回派單的師傅（當時還在等他回覆），案主改時段後可以再派給他；拒絕、逾時、排不進的仍排除。沒跑的話，這些師傅改時段後不會再收到這張單 |
 | `010_decline_scope_no_master.sql` | 只有 10/15 前跑過 007 的資料庫要補跑（在 009 之後）；**要跟新版 Edge Function `dispatch` 與前端一起上** | `dispatch_offers` 加 `slot_start`、`decline_scope`（拒絕原因：這個時段不行／不接這張單）；`orders` 加 `no_master_until`；`dispatch_settings` 加 `no_master_grace_min`（預設 720 分）。新函式 `offer_blocks`、`slot_has_master`、`reschedule_options`、`mark_needs_reschedule`、`no_master_recheck`；`slot_availability` 多一個參數 `p_order_id`（改時段頁用），`offer_release` 多 `p_scope`，`dispatch_cutoff_sweep`、`auto_cancel_unanswered` 回傳欄位改了（舊版先刪再建）。舊的拒絕紀錄都當作「不接這張單」 |
+| `011_route_and_finish.sql` | 跑過 007（舊資料庫含 009、010）之後執行；**要跟新版 Edge Function `dispatch` 與前端一起上**（W4） | 前一晚排程與完工、取消。`orders` 加 `eta`（預計抵達時間）、`scheduled_at`、`eta_notified_at`、`route_failed_at`／`route_failed_note`、`cancel_fee`、`cancelled_by`；`daily_routes` 加 `depart_at`、`failed_order_ids`、`notified_at`；`dispatch_settings` 加 `cancel_free_until`（21:00）、`cancel_fee`（300）、`platform_fee`（0）。新函式 `route_payload`、`route_targets`、`route_masters`、`route_save`、`route_mark_notified`、`order_start`、`order_complete`、`cancel_quote`、`my_cancel_quote`、`order_cancel_by_customer`、`mock_capture`、`mock_charge`、`admin_cancel_list`、`admin_mark_cancel`；改 `offer_state`（過了 21:00 截止不能再接隔天的單）、`customer_withdraw`（記 `cancel_fee`、`cancelled_by`）。不用重跑 008：排程由原本的 tick 執行 |
+
+**W4 檢查：**
+```sql
+select proname from pg_proc where pronamespace = 'public'::regnamespace
+  and proname in ('route_payload','route_targets','route_masters','route_save','route_mark_notified','order_start',
+                  'order_complete','cancel_quote','my_cancel_quote','order_cancel_by_customer','mock_capture','mock_charge',
+                  'admin_cancel_list','admin_mark_cancel') order by 1;   -- 14 筆，不重複
+select cancel_free_until, cancel_fee, platform_fee from public.dispatch_settings;   -- 21:00:00、300、0
+```
 
 **W3 檢查：**
 ```sql
