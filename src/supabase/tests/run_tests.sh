@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# 資料庫自動測試：建一個全新的本機測試資料庫 → 跑 Supabase 模擬環境與 002～010 → 跑 tests/*_test.sql
+# 資料庫自動測試：建一個全新的本機測試資料庫 → 跑 Supabase 模擬環境與 002～011 → 跑 tests/*_test.sql
 #
 # 需要：本機 Postgres 15 以上（psql、createdb、dropdb 在 PATH 裡）
 #   Windows：Git Bash 或 WSL 執行；Postgres 用官方安裝程式或 WSL 裡 apt install postgresql
@@ -28,7 +28,8 @@ echo "== Supabase 模擬環境與資料表"
 # 每個檔案獨立一個交易（跟 Supabase SQL Editor 一樣），依編號執行
 # 004、006 已併入 002、003，全新資料庫不用跑；009、010 已併入 007，這裡仍跑一次，確認舊資料庫照順序補跑也正確
 for f in 002_init_schema_v2.sql 003_service_areas_and_time_slots.sql 005_mock_payment.sql \
-         007_dispatch.sql 009_redispatch_withdrawn.sql 010_decline_scope_no_master.sql; do
+         007_dispatch.sql 009_redispatch_withdrawn.sql 010_decline_scope_no_master.sql \
+         011_route_and_finish.sql; do
   echo "   $f"
   "${PSQL[@]}" -1 -f "$SQL/$f" 2>&1 | { grep -v 'NOTICE' || true; }
 done
