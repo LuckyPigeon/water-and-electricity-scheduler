@@ -1,6 +1,7 @@
 // =====================================================================
-// Edge Function: dispatch（W3 派單）
-// 狀態流轉都在資料庫函式（007_dispatch.sql）；這裡負責呼叫 ORS、發 LINE 推播。
+// Edge Function: dispatch（W3 派單、W4 前一晚排程與完工）
+// 狀態流轉都在資料庫函式（007_dispatch.sql、011_route_and_finish.sql）；這裡負責呼叫 ORS、發 LINE 推播。
+// 接單試排與前一晚排程共用 buildOrsProblem／orsSolve（同一套 ORS 組法）。
 //
 // 請求（POST JSON）
 //   { action: "kick", order_id }                      案主送出預約或改時段後：派給下一位師傅
@@ -9,9 +10,16 @@
 //   { action: "respond", order_id, decision: "decline", scope: "slot" | "order" }
 //                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
 //   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
+//   { action: "start", order_id }                     師傅開始施工（只能預約當天；管理者測試帳號可提前）
+//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收平台費 $0、推播案主
+//   { action: "cancel", order_id, reason, expected_fee }
+//                                                     案主取消：師傅已接單且過了前一晚 21:00 收 $300，其他免費
+//   { action: "schedule", date }                      管理者：重跑某天的排程（A-04）
 //   { action: "ors_selftest" }                        管理者：測 ORS 是否接受 speed_factor／自訂矩陣
+//   { action: "ors_stress", masters?, orders? }       管理者：排程壓力測試（產生模擬訂單，ORS 排程後檢查）
 //   { action: "tick" }                                pg_cron 每 5 分鐘（header x-cron-secret）：
-//                                                     21:00 截止、沒有師傅能接的單重新檢查、逾時改派、自動撤單
+//                                                     21:00 截止、沒有師傅能接的單重新檢查、逾時改派、自動撤單、
+//                                                     21:00 截止後排隔天路線並推播師傅與案主
 //
 // 派不出去時（dispatch_next 回 no_candidate）
 //   改時段還有空檔 → 推播案主「請改選時段」
@@ -115,11 +123,21 @@ Deno.serve( async ( req: Request ) => {
         return json( await respond( user, uuid( body.order_id ), body ));
       case 'unable':
         return json( await unable( user, uuid( body.order_id ), String( body.reason ?? '' )));
+      case 'start':
+        return json( await startWork( user, uuid( body.order_id )));
+      case 'complete':
+        return json( await completeWork( user, uuid( body.order_id ), body.amount ));
+      case 'cancel':
+        return json( await cancelOrder( user, uuid( body.order_id ), body ));
+      case 'schedule':
+        adminOnly( user );
+        return json( await scheduleDate( String( body.date ?? '' )));
       case 'ors_selftest':
-        if ( user.role !== 'admin' ) {
-          throw new HttpError( 403, 'admin_only' );
-        }
+        adminOnly( user );
         return json( await orsSelftest());
+      case 'ors_stress':
+        adminOnly( user );
+        return json( await orsStress( Number( body.masters ?? 3 ), Number( body.orders ?? 6 )));
       default:
         throw new HttpError( 400, 'unknown_action' );
     }
@@ -143,6 +161,12 @@ function uuid( v: unknown ): string {
 interface Me {
   id: string;
   role: 'customer' | 'master' | 'admin';
+}
+
+function adminOnly( user: Me ) {
+  if ( user.role !== 'admin' ) {
+    throw new HttpError( 403, 'admin_only' );
+  }
 }
 
 async function currentUser( req: Request ): Promise<Me> {
@@ -344,6 +368,153 @@ async function unable( user: Me, orderId: string, reason: string ) {
 }
 
 // ---------------------------------------------------------------------
+// 開始施工、完工（M-07、C-09）
+// ---------------------------------------------------------------------
+async function startWork( user: Me, orderId: string ) {
+  // 正式使用只能在預約當天按；管理者帳號（測試用）可以提前，方便一次跑完端到端流程
+  return rpc<{ outcome: string }>( 'order_start', {
+    p_order_id: orderId, p_master: user.id, p_force: user.role === 'admin',
+  });
+}
+
+async function completeWork( user: Me, orderId: string, amountRaw: unknown ) {
+  let amount: number | null = null;
+  if ( amountRaw !== undefined && amountRaw !== null && amountRaw !== '' ) {
+    amount = Math.round( Number( amountRaw ));
+    if ( !Number.isFinite( amount ) || amount < 0 || amount > 1000000 ) {
+      throw new HttpError( 400, 'bad_amount', '實收金額不正確' );
+    }
+  }
+  const r = await rpc<{ outcome: string; customer_line_user_id?: string }>( 'order_complete', {
+    p_order_id: orderId, p_master: user.id, p_amount: amount,
+  });
+  if ( r.outcome === 'completed' && r.customer_line_user_id ) {
+    await push( r.customer_line_user_id, [ completedFlex( orderId )]);
+  }
+  return { outcome: r.outcome };
+}
+
+// ---------------------------------------------------------------------
+// 案主取消（C-08）：expected_fee 是取消頁顯示的金額，與伺服器現在算的不同就不取消（fee_changed）
+// ---------------------------------------------------------------------
+interface CancelResult {
+  outcome: 'cancelled' | 'already' | 'not_allowed' | 'not_found' | 'fee_changed';
+  fee?: number;
+  master_line_user_id?: string | null;
+  slot_start?: string;
+  slot_end?: string;
+  category?: string;
+  district?: string;
+}
+
+async function cancelOrder( user: Me, orderId: string, body: Record<string, unknown> ) {
+  const reason = String( body.reason ?? '' ).trim().slice( 0, 200 );
+  if ( !reason ) {
+    throw new HttpError( 400, 'bad_reason', '請選擇取消原因' );
+  }
+  const expected = Number( body.expected_fee );
+  if ( !Number.isFinite( expected )) {
+    throw new HttpError( 400, 'bad_expected_fee' );
+  }
+  const r = await rpc<CancelResult>( 'order_cancel_by_customer', {
+    p_order_id: orderId, p_customer: user.id, p_reason: reason, p_expected_fee: expected,
+  });
+  if ( r.outcome === 'cancelled' && r.master_line_user_id ) {
+    const text = `【案主取消】訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
+      `${slotText( r.slot_start!, r.slot_end! )}\n案主已取消這張單，不用前往。` +
+      ( r.fee ? '\n（已過前一晚 21:00，平台已向案主收取 $300 取消費。）' : '' );
+    await push( r.master_line_user_id, [{ type: 'text', text }]);
+  }
+  return { outcome: r.outcome, fee: r.fee ?? 0 };
+}
+
+// ---------------------------------------------------------------------
+// 前一晚排程（M-05、C-07）
+//   排完寫回 daily_routes → 推播師傅「明日路線已排好」、推播案主預計抵達時間（新的或有變才推）、
+//   排不進的單推播管理者（L1 手動聯繫案主）
+// ---------------------------------------------------------------------
+interface RouteSaveResult {
+  stops: number;
+  notify: { order_id: string; eta: string; slot_start: string; slot_end: string; changed: boolean;
+    customer_line_user_id: string }[];
+  failed: { order_id: string; note: string; slot_start: string; slot_end: string; address: string; category: string }[];
+  admin_line_user_ids: string[];
+}
+
+async function scheduleMaster( masterId: string, date: string ) {
+  const p = await rpc<RoutePayload & { master_line_user_id: string }>( 'route_payload', {
+    p_master: masterId, p_date: date,
+  });
+  if ( !p.orders.length ) {
+    return { master_id: masterId, date, outcome: 'no_orders' };
+  }
+  const sol = await orsSolve( p, ORS_TRAVEL_MODE );
+  const at = ( sec: number ) => new Date( dayStartMs( date ) + sec * 1000 ).toISOString();
+  const byId = new Map( p.orders.map(( o ) => [ o.id, o ]));
+
+  // 訂單與私人行程依時間排在一起（私人行程只佔用時段，不排順序、不導航）
+  const timeOf = ( st: Record<string, unknown> ) => Date.parse(( st.eta ?? st.start ) as string );
+  const stops: Record<string, unknown>[] = [
+    ...sol.stops.map(( s ) => ({
+      type: 'order', order_id: s.order_id, eta: at( s.eta_sec ), arrival: at( s.arrival_sec ),
+      service_min: s.service_min, lat: byId.get( s.order_id )?.lat, lng: byId.get( s.order_id )?.lng,
+    })),
+    ...p.personal.map(( j ) => ({
+      type: 'personal', job_id: j.id, start: j.start, end: j.end, note: j.note ?? null,
+    })),
+  ].sort(( a, b ) => timeOf( a ) - timeOf( b ));
+
+  const saved = await rpc<RouteSaveResult>( 'route_save', {
+    p_master: masterId, p_date: date, p_stops: stops,
+    p_failed: sol.unassigned.map(( id ) => ({ order_id: id, note: 'ORS 排不進案主時段' })),
+    p_depart_at: sol.depart_sec === null ? null : at( sol.depart_sec ),
+    p_total_drive_min: sol.drive_min,
+  });
+
+  // 師傅
+  if ( p.master_line_user_id ) {
+    await push( p.master_line_user_id, [ routeFlex( date, stops, byId, sol.depart_sec, saved.failed.length )]);
+    await rpc( 'route_mark_notified', { p_master: masterId, p_date: date });
+  }
+  // 案主：抵達時間是新的或有變才推
+  for ( const n of saved.notify ) {
+    await push( n.customer_line_user_id, [ etaFlex( n.order_id, n.eta, n.slot_start, n.slot_end, n.changed )]);
+  }
+  // 管理者：排不進的單
+  if ( saved.failed.length ) {
+    const lines = saved.failed.map(( f ) =>
+      `・${f.order_id.slice( 0, 8 ).toUpperCase()}｜${f.category ?? ''}｜${slotText( f.slot_start, f.slot_end )}｜${f.address}` );
+    const text = `【前一晚排程排不進】${date}\n${lines.join( '\n' )}\n` +
+      '這些單還是「已接單」、沒有排進師傅路線，也沒有通知案主抵達時間。請聯繫師傅與案主處理（L2 前手動），' +
+      '處理後可在後台「排程」頁重跑。';
+    for ( const id of saved.admin_line_user_ids ?? []) {
+      await push( id, [{ type: 'text', text }]);
+    }
+  }
+  return {
+    master_id: masterId, date, outcome: 'scheduled', stops: saved.stops,
+    failed: saved.failed.length, notified: saved.notify.length, violations: sol.violations,
+  };
+}
+
+// 管理者手動重跑某天（A-04）：有已接或已排程單的師傅全部重排；只對抵達時間有變的案主重新推播
+async function scheduleDate( date: string ) {
+  if ( !/^\d{4}-\d{2}-\d{2}$/.test( date )) {
+    throw new HttpError( 400, 'bad_date' );
+  }
+  const masters = await rpc<string[]>( 'route_masters', { p_date: date });
+  const results = [];
+  for ( const m of masters ) {
+    try {
+      results.push( await scheduleMaster( m, date ));
+    } catch ( e ) {
+      results.push({ master_id: m, date, outcome: 'error', error: String( e )});
+    }
+  }
+  return { date, results };
+}
+
+// ---------------------------------------------------------------------
 // tick（pg_cron 每 5 分鐘）
 // ---------------------------------------------------------------------
 async function tick() {
@@ -396,41 +567,85 @@ async function tick() {
     }]);
   }
   result.auto_cancelled = cancelled.length;
+
+  // 5. 前一晚排程：21:00 截止後，隔天（或今天還沒排到的）已接單 → ORS 排程、推播師傅與案主
+  //    ORS 失敗不寫入，下一輪 tick 自動重試；排不進的單由管理者處理，不自動重試
+  const targets = await rpc<{ master_id: string; route_date: string }[]>( 'route_targets', {});
+  const routed = [];
+  for ( const t of targets ) {
+    try {
+      routed.push( await scheduleMaster( t.master_id, t.route_date ));
+    } catch ( e ) {
+      routed.push({ master_id: t.master_id, date: t.route_date, outcome: 'error', error: String( e )});
+    }
+  }
+  result.routed = routed;
   return result;
 }
 
 // =====================================================================
-// ORS 試排（接單時；W4 前一晚排程共用 buildOrsProblem）
+// ORS：接單試排與前一晚排程共用（buildOrsProblem → orsSolve）
 //   - 時間一律用「當天台北 00:00 起算的秒數」
 //   - 緩衝放進最佳化本身：施工邊界時間 → job.service；每站 10 分 → job.setup；
 //     行車 ×1.3 → vehicle.speed_factor = 1/1.3（或 matrix 模式：自取車程 ×1.3 後傳入）
 //   - 案主時段 → job.time_windows（硬性限制，排不進就是 unassigned）
 //   - 私人行程 → vehicle.breaks（固定時間）；沒有地點者開始提前 30 分、service 加 60 分
+//   - 抵達時間（eta）＝ ORS 的 arrival ＋ waiting_time（早到等開門時以時段開始為準），
+//     一定落在案主時段內；萬一不在（不應發生）就當作排不進
 // =====================================================================
 type TravelMode = 'speed_factor' | 'matrix';
 
-interface TrialOrder {
+interface RouteOrder {
   id: string;
   lat: number;
   lng: number;
   duration: number;
   slot_start: string;
   slot_end: string;
+  category?: string;
+  district?: string;
 }
-interface TrialPayload {
+interface PersonalJob {
+  id: number;
+  start: string;
+  end: string;
+  has_location: boolean;
+  note?: string | null;
+}
+interface RoutePayload {
   date: string;
   start: { lat: number; lng: number };
   stop_buffer_min: number;
   no_location_buffer_min: number;
-  order: TrialOrder;
-  others: TrialOrder[];
-  personal: { id: number; start: string; end: string; has_location: boolean }[];
+  orders: RouteOrder[];
+  personal: PersonalJob[];
+}
+// 接單試排：這張單＋他那天已接的單
+interface TrialPayload extends Omit<RoutePayload, 'orders'> {
+  order: RouteOrder;
+  others: RouteOrder[];
   estimate: { ok: boolean };
   default_duration: number | null;
 }
-interface TrialResult {
+type TrialOrder = RouteOrder;
+
+interface SolvedStop {
+  order_id: string;
+  arrival_sec: number;
+  eta_sec: number;
+  service_min: number;
+}
+interface Solution {
   ok: boolean;
   unassigned: string[]; // 訂單 id
+  stops: SolvedStop[]; // 依路線順序
+  depart_sec: number | null; // 建議出發時間
+  drive_min: number;
+  violations: string[]; // 檢查結果（正常應為空）
+}
+interface TrialResult {
+  ok: boolean;
+  unassigned: string[];
   tentative: { order_id: string; arrival: string }[]; // 暫定抵達時間 HH:MM
 }
 
@@ -444,8 +659,8 @@ const secOfDay = ( date: string, iso: string ) => Math.round(( Date.parse( iso )
 const hhmmOfSec = ( s: number ) =>
   `${String( Math.floor( s / 3600 )).padStart( 2, '0' )}:${String( Math.floor(( s % 3600 ) / 60 )).padStart( 2, '0' )}`;
 
-export function buildOrsProblem( p: TrialPayload, mode: TravelMode ) {
-  const orders = [ ...p.others, p.order ];
+export function buildOrsProblem( p: RoutePayload, mode: TravelMode ) {
+  const orders = p.orders;
   const daySec = 24 * 3600;
   const locations = [[ p.start.lng, p.start.lat ], ...orders.map(( o ) => [ o.lng, o.lat ])];
 
@@ -475,7 +690,7 @@ export function buildOrsProblem( p: TrialPayload, mode: TravelMode ) {
     ...( mode === 'speed_factor' ? { speed_factor: Math.round(( 1 / DRIVE_FACTOR ) * 100 ) / 100 } : {}),
   };
 
-  return { problem: { jobs, vehicles: [ vehicle ]}, orders, locations };
+  return { problem: { jobs, vehicles: [ vehicle ]}, orders, locations, breaks };
 }
 
 async function orsFetch( path: string, body: unknown ) {
@@ -494,27 +709,111 @@ async function orsFetch( path: string, body: unknown ) {
   return JSON.parse( text );
 }
 
-async function orsTrial( p: TrialPayload, mode: TravelMode ): Promise<TrialResult> {
-  const { problem, orders, locations } = buildOrsProblem( p, mode );
+interface OrsStep {
+  type: string;
+  id?: number;
+  arrival: number;
+  setup?: number;
+  service?: number;
+  waiting_time?: number;
+}
+
+async function orsSolve( p: RoutePayload, mode: TravelMode ): Promise<Solution> {
+  const { problem, orders, locations, breaks } = buildOrsProblem( p, mode );
   if ( mode === 'matrix' ) {
     const m = await orsFetch( '/v2/matrix/driving-car', { locations, metrics: [ 'duration' ]});
     const durations = ( m.durations as number[][]).map(( row ) => row.map(( d ) => Math.round( d * DRIVE_FACTOR )));
     ( problem as Record<string, unknown> ).matrices = { 'driving-car': { durations }};
   }
   const r = await orsFetch( '/optimization', problem );
-  const unassigned = (( r.unassigned ?? []) as { id: number }[])
+  const route = r.routes?.[ 0 ];
+  const steps = ( route?.steps ?? []) as OrsStep[];
+  const unassigned = new Set((( r.unassigned ?? []) as { id: number }[])
     .map(( u ) => orders[ u.id - 1 ]?.id )
-    .filter( Boolean );
-  const steps = ( r.routes?.[ 0 ]?.steps ?? []) as { type: string; id?: number; arrival: number }[];
-  const tentative = steps
-    .filter(( s ) => s.type === 'job' )
-    .map(( s ) => ({ order_id: orders[( s.id ?? 0 ) - 1 ]?.id, arrival: hhmmOfSec( s.arrival )}));
-  return { ok: unassigned.length === 0 && ( r.routes?.length ?? 0 ) > 0, unassigned, tentative };
+    .filter( Boolean ));
+
+  const violations = checkSteps( steps, problem.jobs, breaks, orders );
+  const stops: SolvedStop[] = [];
+  for ( const s of steps ) {
+    if ( s.type !== 'job' ) {
+      continue;
+    }
+    const o = orders[( s.id ?? 0 ) - 1 ];
+    if ( !o ) {
+      continue;
+    }
+    const [ tw0, tw1 ] = problem.jobs[( s.id ?? 0 ) - 1 ].time_windows[ 0 ];
+    const eta = Math.max( s.arrival + ( s.waiting_time ?? 0 ), tw0 );
+    if ( eta > tw1 ) {
+      unassigned.add( o.id ); // 不應發生：抵達時間超出時段就當作排不進，絕不排在時段外
+      continue;
+    }
+    stops.push({ order_id: o.id, arrival_sec: s.arrival, eta_sec: eta, service_min: boundaryMin( o.duration )});
+  }
+  const start = steps.find(( s ) => s.type === 'start' );
+  return {
+    ok: unassigned.size === 0 && Boolean( route ),
+    unassigned: [ ...unassigned ],
+    stops,
+    depart_sec: start ? start.arrival : null,
+    drive_min: Math.round(( route?.duration ?? 0 ) / 60 ),
+    violations,
+  };
+}
+
+// 檢查 ORS 回傳的路線：每站在前一站結束後才到、施工開始在時段內、私人行程照固定時間
+function checkSteps(
+  steps: OrsStep[],
+  jobs: { time_windows: number[][]}[],
+  breaks: { time_windows: number[][]; service: number }[],
+  orders: RouteOrder[],
+): string[] {
+  const out: string[] = [];
+  let free = -Infinity;
+  for ( const s of steps ) {
+    if ( s.type === 'start' ) {
+      free = s.arrival;
+      continue;
+    }
+    if ( s.type !== 'job' && s.type !== 'break' ) {
+      continue;
+    }
+    const begin = s.arrival + ( s.waiting_time ?? 0 );
+    const label = s.type === 'job' ? `訂單 ${orders[( s.id ?? 0 ) - 1 ]?.id.slice( 0, 8 )}` : `私人行程 ${s.id}`;
+    if ( s.arrival < free - 1 ) {
+      out.push( `${label} 在前一站結束前就抵達（${hhmmOfSec( s.arrival )} < ${hhmmOfSec( free )}）` );
+    }
+    if ( s.type === 'job' ) {
+      const [ tw0, tw1 ] = jobs[( s.id ?? 0 ) - 1 ]?.time_windows[ 0 ] ?? [ 0, 0 ];
+      // VROOM 的時段限制套在開始施工時間；setup 算在前或後都接受（容許 1 分鐘誤差）
+      const okAt = ( t: number ) => t >= tw0 - 60 && t <= tw1 + 60;
+      if ( !okAt( begin ) && !okAt( begin + ( s.setup ?? 0 ))) {
+        out.push( `${label} 開始時間 ${hhmmOfSec( begin )} 不在時段 ${hhmmOfSec( tw0 )}–${hhmmOfSec( tw1 )}` );
+      }
+    } else {
+      const want = breaks[( s.id ?? 0 ) - 1 ]?.time_windows[ 0 ][ 0 ];
+      if ( want !== undefined && Math.abs( begin - want ) > 60 ) {
+        out.push( `${label} 開始時間 ${hhmmOfSec( begin )} 不是 ${hhmmOfSec( want )}` );
+      }
+    }
+    free = begin + ( s.setup ?? 0 ) + ( s.service ?? 0 );
+  }
+  return out;
+}
+
+// 接單試排：把這張單加進他那天已接的單一起排一次
+async function orsTrial( p: TrialPayload, mode: TravelMode ): Promise<TrialResult> {
+  const sol = await orsSolve({ ...p, orders: [ ...p.others, p.order ]}, mode );
+  return {
+    ok: sol.ok,
+    unassigned: sol.unassigned,
+    tentative: sol.stops.map(( s ) => ({ order_id: s.order_id, arrival: hhmmOfSec( s.eta_sec )})),
+  };
 }
 
 // 管理者測試：ORS 公開 API 接不接受 speed_factor／setup／自訂矩陣（計劃第六章 W3 待實測）
 async function orsSelftest() {
-  const today = new Intl.DateTimeFormat( 'en-CA', { timeZone: 'Asia/Taipei' }).format( new Date());
+  const today = taipeiDate( 0 );
   const at = ( h: string ) => `${today}T${h}:00+08:00`;
   const p: TrialPayload = {
     date: today,
@@ -536,6 +835,85 @@ async function orsSelftest() {
     }
   }
   return out;
+}
+
+// 台北日期（YYYY-MM-DD），offsetDays：0 今天、1 明天
+function taipeiDate( offsetDays: number ): string {
+  return new Intl.DateTimeFormat( 'en-CA', { timeZone: 'Asia/Taipei' })
+    .format( new Date( Date.now() + offsetDays * 86400_000 ));
+}
+
+// ---------------------------------------------------------------------
+// 排程壓力測試（S-03）：產生模擬師傅與訂單（台中市區 8 區範圍、明天、上午／下午／晚上隨機），
+// 用前一晚排程同一套組法排程，檢查：抵達時間都在時段內、每站不重疊、私人行程照固定時間。
+// 不寫入資料庫、不推播。每位模擬師傅呼叫一次 ORS（每天額度有限，一次最多 5 位）。
+// 排不進（unassigned）是正常結果（單太多時段塞不下），只要沒有排在時段外就算通過。
+// ---------------------------------------------------------------------
+async function orsStress( mastersRaw: number, ordersRaw: number ) {
+  const nMasters = Math.min( 5, Math.max( 1, Math.round( mastersRaw ) || 3 ));
+  const nOrders = Math.min( 10, Math.max( 2, Math.round( ordersRaw ) || 6 ));
+  const date = taipeiDate( 1 );
+  const at = ( h: string ) => `${date}T${h}:00+08:00`;
+  const slots = [[ '09:00', '12:00' ], [ '13:00', '17:00' ], [ '18:00', '21:00' ]];
+  const durations = [ 30, 30, 45, 45, 60 ];
+  const rnd = ( a: number, b: number ) => a + Math.random() * ( b - a );
+  // 台中市區大致範圍（中、東、南、西、北、西屯、南屯、北屯）
+  const point = () => ({ lat: rnd( 24.11, 24.20 ), lng: rnd( 120.61, 120.72 )});
+
+  const masters = [];
+  let violations = 0;
+  for ( let m = 0; m < nMasters; m++ ) {
+    const orders: RouteOrder[] = Array.from({ length: nOrders }, ( _, i ) => {
+      const [ s, e ] = slots[ Math.floor( Math.random() * slots.length )];
+      return {
+        id: `m${m + 1}-o${i + 1}`, ...point(), duration: durations[ Math.floor( Math.random() * durations.length )],
+        slot_start: at( s ), slot_end: at( e ),
+      };
+    });
+    const personal: PersonalJob[] = Math.random() < 0.5
+      ? [{ id: 1, start: at( '12:00' ), end: at( '13:00' ), has_location: false, note: '午休（模擬）' }]
+      : [];
+    const p: RoutePayload = { date, start: point(), stop_buffer_min: 10, no_location_buffer_min: 30, orders, personal };
+    try {
+      const sol = await orsSolve( p, ORS_TRAVEL_MODE );
+      const byId = new Map( orders.map(( o ) => [ o.id, o ]));
+      // 再檢查一次抵達時間都在各自時段內、順序上時間不倒退
+      const extra: string[] = [];
+      let prev = -1;
+      for ( const s of sol.stops ) {
+        const o = byId.get( s.order_id )!;
+        if ( s.eta_sec < secOfDay( date, o.slot_start ) || s.eta_sec > secOfDay( date, o.slot_end )) {
+          extra.push( `${o.id} 抵達 ${hhmmOfSec( s.eta_sec )} 不在時段內` );
+        }
+        if ( s.eta_sec < prev ) {
+          extra.push( `${o.id} 抵達時間比前一站早` );
+        }
+        prev = s.eta_sec;
+      }
+      const v = [ ...sol.violations, ...extra ];
+      violations += v.length;
+      masters.push({
+        master: m + 1,
+        personal: personal.length > 0,
+        assigned: sol.stops.length,
+        unassigned: sol.unassigned.length,
+        depart: sol.depart_sec === null ? null : hhmmOfSec( sol.depart_sec ),
+        drive_min: sol.drive_min,
+        stops: sol.stops.map(( s ) => {
+          const o = byId.get( s.order_id )!;
+          return `${hhmmOfSec( s.eta_sec )}（${o.slot_start.slice( 11, 16 )}–${o.slot_end.slice( 11, 16 )}，施工 ${o.duration} 分）`;
+        }),
+        violations: v,
+      });
+    } catch ( e ) {
+      masters.push({ master: m + 1, error: String( e )});
+    }
+  }
+  const errors = masters.filter(( m ) => 'error' in m ).length;
+  return {
+    ok: violations === 0 && errors === 0,
+    date, masters_count: nMasters, orders_per_master: nOrders, violations, errors, mode: ORS_TRAVEL_MODE, masters,
+  };
 }
 
 // =====================================================================
@@ -572,7 +950,7 @@ function taipeiParts( iso: string ) {
   }).format( new Date( iso )); // 2026-10-14, 13:00
   const [ d, t ] = f.split( ', ' );
   const [ y, m, dd ] = d.split( '-' ).map( Number );
-  return { m, d: dd, wd: WEEKDAYS[ new Date( Date.UTC( y, m - 1, dd )).getUTCDay()], t };
+  return { y, m, d: dd, wd: WEEKDAYS[ new Date( Date.UTC( y, m - 1, dd )).getUTCDay()], t };
 }
 
 // 10/14（三）下午 13:00–17:00
@@ -688,6 +1066,98 @@ function noMasterFlex( orderId: string, until: string ): LineMessage {
 
 function acceptedText( o: TrialOrder ) {
   return `已有師傅接下您的預約：${slotText( o.slot_start, o.slot_end )}。\n` +
-    '師傅會在這個時段內抵達，確切抵達時間會在預約日前一晚 21:00 後通知您。';
+    '師傅會在這個時段內抵達，確切抵達時間會在預約日前一晚 21:00 後通知您。\n' +
+    '預約日前一晚 21:00 前取消免費；之後取消會收取 $300 出車費。';
 }
 
+// 「明天 10/17（六）」：今天、明天加上口語說法
+function dayText( iso: string ) {
+  const p = taipeiParts( iso );
+  const d = `${p.m}/${p.d}（${p.wd}）`;
+  const ymd = `${p.y}-${String( p.m ).padStart( 2, '0' )}-${String( p.d ).padStart( 2, '0' )}`;
+  if ( ymd === taipeiDate( 0 )) {
+    return `今天 ${d}`;
+  }
+  if ( ymd === taipeiDate( 1 )) {
+    return `明天 ${d}`;
+  }
+  return d;
+}
+
+function simpleFlex( altText: string, lines: { text: string; bold?: boolean; small?: boolean }[],
+  button?: { label: string; path: string; primary?: boolean }): LineMessage {
+  return {
+    type: 'flex',
+    altText,
+    contents: {
+      type: 'bubble',
+      body: {
+        type: 'box', layout: 'vertical', spacing: 'sm',
+        contents: lines.map(( l ) => ({
+          type: 'text', text: l.text, wrap: true,
+          ...( l.bold ? { weight: 'bold', size: 'lg' } : { size: l.small ? 'xs' : 'sm' }),
+          ...( l.small ? { color: '#888888', margin: 'md' } : {}),
+        })),
+      },
+      ...( button ? {
+        footer: {
+          type: 'box', layout: 'vertical',
+          contents: [{
+            type: 'button', style: button.primary ? 'primary' : 'secondary',
+            ...( button.primary ? { color: '#06C755' } : {}),
+            action: { type: 'uri', label: button.label, uri: liffLink( button.path )},
+          }],
+        },
+      } : {}),
+    },
+  };
+}
+
+// 推播案主預計抵達時間（C-07）：「預計」很重要，時間一定在時段內
+function etaFlex( orderId: string, eta: string, start: string, end: string, changed: boolean ): LineMessage {
+  const e = taipeiParts( eta );
+  const s = taipeiParts( start );
+  const en = taipeiParts( end );
+  const head = `師傅預計${dayText( eta )} ${e.t} 左右抵達`;
+  const guard = `（保證在${SLOT_NAME[ s.t.slice( 0, 2 )] ?? ''} ${s.t}–${en.t} 內）`;
+  return simpleFlex( `${changed ? '抵達時間更新：' : ''}${head}${guard}`, [
+    { text: changed ? '抵達時間更新' : '明日抵達時間', bold: true },
+    { text: `${head}${guard}。` },
+    { text: '實際時間可能因前一站施工或路況前後調整，但一定在您選的時段內。' },
+    { text: '預約日前一晚 21:00 後取消會收取 $300 出車費。', small: true },
+  ], { label: '查看預約', path: `/orders/${orderId}` });
+}
+
+// 推播師傅隔天路線（M-05）
+function routeFlex( date: string, stops: Record<string, unknown>[], byId: Map<string, RouteOrder>,
+  departSec: number | null, failed: number ): LineMessage {
+  const lines: { text: string; small?: boolean }[] = [];
+  let n = 0;
+  for ( const st of stops ) {
+    if ( st.type === 'order' ) {
+      const o = byId.get( st.order_id as string );
+      n += 1;
+      lines.push({ text: `${n}. ${taipeiParts( st.eta as string ).t}　${o?.category ?? ''}｜${o?.district ?? ''}` });
+    } else {
+      lines.push({ text: `${taipeiParts( st.start as string ).t}–${taipeiParts( st.end as string ).t}　私人行程`, small: true });
+    }
+  }
+  const day = dayText( `${date}T12:00:00+08:00` );
+  const title = day.startsWith( '明天' ) ? '明日路線已排好' : `${day} 路線已更新`;
+  return simpleFlex( `${title}：共 ${n} 站`, [
+    { text: title, bold: true },
+    { text: `${day}共 ${n} 站${departSec === null ? '' : `，建議 ${hhmmOfSec( departSec )} 出發`}` },
+    ...lines,
+    ...( failed ? [{ text: `另有 ${failed} 張單排不進路線，平台會聯絡你處理。` }] : []),
+    { text: '時間是預計抵達時間（已含交通與停車緩衝）。打開路線頁看地址、照片、補充說明與導航。', small: true },
+  ], { label: '查看路線', path: `/master/route?date=${date}`, primary: true });
+}
+
+// 完工（C-09）
+function completedFlex( orderId: string ): LineMessage {
+  return simpleFlex( '師傅已完工，預授權已取消', [
+    { text: '師傅已完工', bold: true },
+    { text: '施工費請直接支付給師傅；$300 預授權已取消，額度釋放時間依發卡銀行而定。' },
+    { text: '謝謝您使用水電預約小幫手！', small: true },
+  ], { label: '查看預約', path: `/orders/${orderId}` });
+}
