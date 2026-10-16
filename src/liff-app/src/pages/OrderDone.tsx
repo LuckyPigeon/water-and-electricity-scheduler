@@ -1,8 +1,9 @@
-// 預約完成頁：/orders/:id
+// 預約完成頁／預約內容：/orders/:id
+// 已排程後顯示預計抵達時間（C-07）、完工後顯示預授權已解除（C-09）、可取消（C-08）
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { liff } from '../lib/auth';
-import { shortTime, slotText } from '../lib/format';
+import { hhmm, shortTime, slotText } from '../lib/format';
 import { supabase } from '../lib/supabase';
 
 interface OrderRow {
@@ -15,6 +16,8 @@ interface OrderRow {
   payment_ref: string | null;
   needs_reschedule_at: string | null;
   no_master_until: string | null;
+  eta: string | null;
+  cancel_fee: number | null;
 }
 
 const STATUS_TITLE: Record<string, string> = {
@@ -22,6 +25,9 @@ const STATUS_TITLE: Record<string, string> = {
   dispatched: '預約已送出',
   accepted: '已有師傅接單',
   scheduled: '已排定抵達時間',
+  departed: '師傅已出發',
+  arrived: '師傅已抵達',
+  in_progress: '施工中',
   cancelled: '預約已取消',
   completed: '已完工',
 };
@@ -29,14 +35,17 @@ const STATUS_TEXT: Record<string, string> = {
   pending_dispatch: '系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。',
   dispatched: '系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。',
   accepted: '師傅會在您選的時段內抵達，確切時間會在前一晚 21:00 後通知您。',
+  in_progress: '師傅施工中。',
+  completed: '施工費請直接支付給師傅；預授權已取消，額度釋放時間依發卡銀行而定。',
   cancelled: '這筆預約已取消。',
 };
+const CANCELLABLE = [ 'pending_dispatch', 'dispatched', 'accepted', 'scheduled', 'departed', 'arrived', 'in_progress' ];
 const PAYMENT_TEXT: Record<string, string> = {
   unauthorized: '未完成',
   authorized: '$300 已完成（測試期間為模擬）',
   voided: '已解除，未收任何費用',
-  captured: '已收取 $300',
-  settled: '已解除',
+  captured: '已收取 $300（取消費）',
+  settled: '已解除（完工）',
 };
 
 export default function OrderDone() {
@@ -51,7 +60,8 @@ export default function OrderDone() {
     let cancelled = false;
     supabase
       .from( 'orders' )
-      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, no_master_until' )
+      // 欄位清單寫成同一個字串，supabase-js 才推得出型別
+      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, no_master_until, eta, cancel_fee' )
       .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
@@ -121,7 +131,14 @@ export default function OrderDone() {
         <>
           <div className="done-icon">{ order.status === 'cancelled' ? '✕' : '✓' }</div>
           <h1 className="center-text">{ STATUS_TITLE[ order.status ] ?? '預約已送出' }</h1>
-          <p className="center-text muted">{ STATUS_TEXT[ order.status ] ?? '' }</p>
+          { order.eta && order.status !== 'cancelled' && order.status !== 'completed' ? (
+            <p className="center-text">
+              師傅<strong>預計 { hhmm( order.eta )} 左右</strong>抵達
+              <br /><span className="muted small">保證在您選的時段內；實際時間可能因前一站施工或路況前後調整。</span>
+            </p>
+          ) : (
+            <p className="center-text muted">{ STATUS_TEXT[ order.status ] ?? '' }</p>
+          )}
         </>
       )}
 
@@ -144,7 +161,17 @@ export default function OrderDone() {
         </div>
       </section>
 
-      <p className="muted small">確切抵達時間會在預約日前一晚 21:00 後通知您。預約日前一晚 21:00 前取消免費。</p>
+      { order.status === 'cancelled' && order.cancel_fee != null && order.cancel_fee > 0 && (
+        <p className="small">已收取 ${ order.cancel_fee } 出車費（測試期間為模擬）。</p>
+      )}
+      { CANCELLABLE.includes( order.status ) && (
+        <p className="muted small">
+          確切抵達時間會在預約日前一晚 21:00 後通知您。預約日前一晚 21:00 前取消免費；師傅接單後，21:00 後取消會收取 $300 出車費。
+        </p>
+      )}
+      { CANCELLABLE.includes( order.status ) && !order.needs_reschedule_at && (
+        <Link className="btn block danger-outline" to={ `/orders/${order.id}/cancel` }>取消預約</Link>
+      )}
 
       { liff.isInClient() ? (
         <button type="button" className="btn primary block" onClick={() => liff.closeWindow()}>

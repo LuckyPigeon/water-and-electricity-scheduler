@@ -9,7 +9,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import {
   acceptOffer, declineOffer, OUTCOME_TEXT, reportUnable, type DeclineScope, type RespondOutcome, type RespondResult,
 } from '../../lib/dispatch';
-import { propertyText, shortTime, slotText, type PropertyInfo } from '../../lib/format';
+import { hhmm, propertyText, shortTime, slotText, taipeiParts, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
@@ -33,6 +33,7 @@ interface Order {
   assigned_master_id: string | null;
   master_cancelled_at: string | null;
   master_cancel_reason: string | null;
+  eta: string | null;
 }
 
 const ACCEPTED_STATUSES = [ 'accepted', 'scheduled', 'departed', 'arrived', 'in_progress', 'completed' ];
@@ -61,7 +62,8 @@ export default function OfferPage() {
       const [ o, s, d ] = await Promise.all([
         supabase.from( 'orders' ).select(
           'id, category, description, district, address, lat, lng, property_info, media_paths, slot_start, slot_end, ' +
-          'default_duration, estimated_duration, master_note, status, assigned_master_id, master_cancelled_at, master_cancel_reason',
+          'default_duration, estimated_duration, master_note, status, assigned_master_id, master_cancelled_at, master_cancel_reason, ' +
+          'eta',
         ).eq( 'id', id! ).maybeSingle(),
         supabase.rpc( 'my_offer_state', { p_order_id: id }),
         supabase.from( 'dispatch_offers' ).select( 'deadline_at' ).eq( 'order_id', id! ).eq( 'master_id', me.id ).maybeSingle(),
@@ -197,10 +199,16 @@ export default function OfferPage() {
         <Row label="時段" value={ slotText( order.slot_start, order.slot_end )} strong />
         <Row label={ mine ? '地址' : '行政區' } value={ mine ? order.address : `${order.district}（接單後顯示完整地址）` } />
         <Row label="房屋" value={ propertyText( order.property_info )} />
+        { mine && order.eta && <Row label="預計抵達" value={ hhmm( order.eta )} strong /> }
         { mine && <Row label="施工時間" value={ `${order.estimated_duration ?? def} 分鐘` } /> }
         { mine && order.master_note && <Row label="我的說明" value={ order.master_note } /> }
       </section>
 
+      { mine && (
+        <Link className="btn block" to={ `/master/route?date=${taipeiParts( order.slot_start ).date}` }>
+          當日路線（開始施工、完工）
+        </Link>
+      )}
       { mine && order.lat != null && (
         <a className="btn block" target="_blank" rel="noreferrer"
           href={ `https://www.google.com/maps/dir/?api=1&destination=${order.lat},${order.lng}` }>

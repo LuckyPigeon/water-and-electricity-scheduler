@@ -34,6 +34,35 @@ export function shortTime( iso: string ): string {
   return p.date === today.date ? p.time : `${p.m}/${p.d} ${p.time}`;
 }
 
+// 「09:40」
+export function hhmm( iso: string ): string {
+  return taipeiParts( iso ).time;
+}
+
+// 台北日期 YYYY-MM-DD；offsetDays：0 今天、1 明天
+export function taipeiDate( offsetDays = 0 ): string {
+  return taipeiParts( new Date( Date.now() + offsetDays * 86400_000 )).date;
+}
+
+// YYYY-MM-DD → 台北當天 00:00 與隔天 00:00（查某天的訂單用）
+export function dayRange( date: string ): [ string, string ] {
+  const start = Date.parse( `${date}T00:00:00+08:00` );
+  return [ new Date( start ).toISOString(), new Date( start + 86400_000 ).toISOString()];
+}
+
+// YYYY-MM-DD → 「10/17（六）」，今天、明天加口語
+export function dateLabel( date: string ): string {
+  const p = taipeiParts( `${date}T12:00:00+08:00` );
+  const base = `${p.m}/${p.d}（${p.wd}）`;
+  if ( date === taipeiDate( 0 )) {
+    return `今天 ${base}`;
+  }
+  if ( date === taipeiDate( 1 )) {
+    return `明天 ${base}`;
+  }
+  return base;
+}
+
 export function minutesSince( iso: string ): number {
   return Math.max( 0, Math.round(( Date.now() - Date.parse( iso )) / 60000 ));
 }

@@ -2,7 +2,8 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
-async function invoke<T>( body: Record<string, unknown> ): Promise<T> {
+// Edge Function dispatch 的共用呼叫（W4 的排程、開工完工、取消也走這裡，見 lib/route.ts）
+export async function invoke<T>( body: Record<string, unknown> ): Promise<T> {
   const { data, error } = await supabase.functions.invoke<T>( 'dispatch', { body });
   if ( !error && data ) {
     return data;

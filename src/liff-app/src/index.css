@@ -183,3 +183,12 @@ textarea.input { resize: vertical; }
 .decline-pick p { margin: 0 0 6px; }
 .decline-pick .pick-row .btn { flex-direction: column; gap: 2px; min-height: 64px; }
 .decline-pick .link-btn { margin-top: 6px; }
+
+/* ---------- W4：路線、取消、後台排程 ---------- */
+.route-stop { display: grid; gap: 4px; }
+.route-stop .btn.block { margin-top: 8px; }
+.route-stop.cancelled { opacity: 0.6; }
+.route-personal { background: #f6f7f9; color: var(--muted); padding: 8px 12px; }
+.status-tag.s-in_progress { background: #e8f0fe; color: #1a4fb4; }
+.status-tag.s-completed { background: #f3f4f6; color: var(--muted); }
+.notice.warn-box { background: #fdecec; color: #8b1c1c; }

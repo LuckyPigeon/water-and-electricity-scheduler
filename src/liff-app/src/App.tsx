@@ -14,6 +14,10 @@ import MasterSettings from './pages/master/MasterSettings';
 import PersonalJobs from './pages/master/PersonalJobs';
 import OfferPage from './pages/master/OfferPage';
 import AdminDispatch from './pages/admin/AdminDispatch';
+import AdminRoutes from './pages/admin/AdminRoutes';
+import AdminCancels from './pages/admin/AdminCancels';
+import RoutePage from './pages/master/RoutePage';
+import CancelOrder from './pages/CancelOrder';
 
 // AuthProvider 會先跑 liff.init()；LIFF 處理完 liff.state（深層連結）後才建立 Router，
 // 所以 https://liff.line.me/{LIFF_ID}/order/new 會正確進到 /order/new。
@@ -31,11 +35,15 @@ export default function App() {
           </Route>
           <Route path="/orders/:id" element={ <OrderDone /> } />
           <Route path="/orders/:id/reschedule" element={ <Reschedule /> } />
+          <Route path="/orders/:id/cancel" element={ <CancelOrder /> } />
           <Route path="/master" element={ <MasterHome /> } />
           <Route path="/master/settings" element={ <MasterSettings /> } />
           <Route path="/master/jobs" element={ <PersonalJobs /> } />
+          <Route path="/master/route" element={ <RoutePage /> } />
           <Route path="/offers/:id" element={ <OfferPage /> } />
           <Route path="/admin/dispatch" element={ <AdminDispatch /> } />
+          <Route path="/admin/routes" element={ <AdminRoutes /> } />
+          <Route path="/admin/cancels" element={ <AdminCancels /> } />
           <Route path="*" element={ <NotFound /> } />
         </Routes>
       </BrowserRouter>
