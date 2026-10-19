@@ -237,7 +237,7 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note }: {
             <label>實收施工費（選填，只做紀錄）</label>
             <input className="input" type="number" inputMode="numeric" min={ 0 } value={ amount } placeholder="例：1200"
               onChange={( e ) => setAmount( e.target.value )} />
-            <p className="muted small">施工費由你直接向案主收取，平台不經手。按完工後會立即解除案主的 $300 預授權。</p>
+            <p className="muted small">施工費由你直接向案主收取，平台不經手。</p>
             <div className="pick-row">
               <button type="button" className="btn" disabled={ busy } onClick={() => setConfirmDone( false )}>返回</button>
               <button type="button" className="btn primary" disabled={ busy }
