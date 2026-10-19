@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { liff } from '../lib/auth';
-import { hhmm, shortTime, slotText } from '../lib/format';
+import { hhmm, slotText } from '../lib/format';
 import { supabase } from '../lib/supabase';
 
 interface OrderRow {
@@ -15,7 +15,7 @@ interface OrderRow {
   payment_status: string;
   payment_ref: string | null;
   needs_reschedule_at: string | null;
-  no_master_until: string | null;
+  cancel_reason: string | null;
   eta: string | null;
   cancel_fee: number | null;
 }
@@ -61,7 +61,7 @@ export default function OrderDone() {
     supabase
       .from( 'orders' )
       // 欄位清單寫成同一個字串，supabase-js 才推得出型別
-      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, no_master_until, eta, cancel_fee' )
+      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee' )
       .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
@@ -113,15 +113,7 @@ export default function OrderDone() {
 
   return (
     <div className="page">
-      { order.no_master_until ? (
-        <>
-          <h1 className="center-text">平台正在協助安排</h1>
-          <p className="center-text muted">
-            目前沒有師傅能接這筆預約。{ shortTime( order.no_master_until )} 前仍無法安排，系統會自動取消，不收任何費用。
-          </p>
-          <Link className="btn block" to={ `/orders/${order.id}/reschedule` }>查看或取消</Link>
-        </>
-      ) : order.needs_reschedule_at ? (
+      { order.needs_reschedule_at && order.status === 'pending_dispatch' ? (
         <>
           <h1 className="center-text">請改選時段</h1>
           <p className="center-text muted">您選的時段目前沒有師傅排得進去，請改時段或取消（不收費）。</p>
@@ -151,6 +143,12 @@ export default function OrderDone() {
           <span className="muted">地址</span>
           <span>{ order.address }</span>
         </div>
+        { order.status === 'cancelled' && order.cancel_reason && (
+          <div className="summary-row">
+            <span className="muted">取消原因</span>
+            <span>{ order.cancel_reason }</span>
+          </div>
+        )}
         <div className="summary-row">
           <span className="muted">預授權</span>
           <span>{ PAYMENT_TEXT[ order.payment_status ] ?? order.payment_status }</span>

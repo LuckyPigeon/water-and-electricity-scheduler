@@ -1,5 +1,5 @@
 -- =====================================================================
--- 007 派單資料層的自動測試（含已併入的 009、010）
+-- 007 派單資料層的自動測試（含已併入的 009、010；「沒有師傅能接」照 012 立即取消）
 -- 執行方式：bash src/supabase/tests/run_tests.sh（會建一個全新的測試資料庫，跑完 002～010 再跑本檔）
 -- 不要在 Supabase 執行：會建假帳號、假訂單，還會關掉下單時段檢查。
 --
@@ -115,49 +115,83 @@ select pg_temp.check( '10:40 逾時，回傳要重新派的單',
 select pg_temp.check( 'a2 狀態變成 timeout',
   offer_state(( select id from t where k = 'o1' ), '00000000-0000-0000-0000-0000000000a2', '2026-10-13 10:41+08' ),
   'timeout' );
-select pg_temp.check( '沒有其他候選師傅 → no_candidate',
-  dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 10:41+08' ) ->> 'outcome', 'no_candidate' );
-select pg_temp.check( '訂單標記等待案主改時段',
-  ( select status || ',' || ( needs_reschedule_at is not null ) from orders where id = ( select id from t where k = 'o1' )),
-  'pending_dispatch,true' );
-select pg_temp.check( 'a1 拒絕（不接這張單）、a2 逾時 → 改時段也沒人能接，12 小時後自動撤單',
-  ( select no_master_until::text from orders where id = ( select id from t where k = 'o1' )),
-  '2026-10-13 22:41:00+08' );
+create temp table rr ( k text primary key, v jsonb );
+insert into rr select 'o1', dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 10:41+08' );
+select pg_temp.check( '沒有其他候選師傅 → no_candidate', ( select v ->> 'outcome' from rr where k = 'o1' ), 'no_candidate' );
+select pg_temp.check( 'a1 拒絕（不接這張單）、a2 逾時 → 改時段也沒人能接，立即取消並通知管理者（012）',
+  ( select ( v ->> 'options' ) || ',' || ( v ->> 'cancelled' ) || ',' || ( v ->> 'customer_line_user_id' ) || ','
+           || ( v -> 'admin_line_user_ids' ) from rr where k = 'o1' ),
+  '0,true,Ucust,["Uadmin"]' );
+select pg_temp.check( 'o1 已取消、預授權已解除、不再等平台協助',
+  ( select status || ',' || payment_status || ',' || cancel_reason || ',' || cancel_fee || ',' || cancelled_by || ','
+           || ( needs_reschedule_at is null ) || ',' || ( no_master_until is null )
+    from orders where id = ( select id from t where k = 'o1' )),
+  'cancelled,voided,沒有師傅能接（系統自動取消）,0,system,true,true' );
 
 -- =====================================================================
-\echo '--- 案主改時段'
+\echo '--- 改時段還有空檔 → 等案主改時段（不取消）、案主改時段、撤單'
 -- =====================================================================
+-- o1r：a1、a2 都拒絕「這個時段不行」→ 其他時段還有空檔
+with ins as (
+  insert into orders ( customer_id, category, district, address, lat, lng, slot_start, slot_end, payment_status, created_at )
+  values ( '00000000-0000-0000-0000-00000000000c', 'faucet', '西屯區', 'x', 24.165, 120.645,
+           '2026-10-14 13:00+08', '2026-10-14 17:00+08', 'authorized', '2026-10-13 10:45+08' )
+  returning id
+)
+insert into t select 'o1r', id from ins;
+select pg_temp.check( 'o1r 派給 a1',
+  dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 10:45+08' ) ->> 'master_line_user_id', 'Um1' );
+select offer_release(( select id from t where k = 'o1r' ), '00000000-0000-0000-0000-0000000000a1', 'declined',
+                     '師傅拒絕：這個時段不行', '2026-10-13 10:46+08', 'slot' );
+select pg_temp.check( 'o1r 改派 a2',
+  dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 10:47+08' ) ->> 'master_line_user_id', 'Um2' );
+select offer_release(( select id from t where k = 'o1r' ), '00000000-0000-0000-0000-0000000000a2', 'declined',
+                     '師傅拒絕：這個時段不行', '2026-10-13 10:48+08', 'slot' );
+insert into rr select 'o1r', dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 10:49+08' );
+select pg_temp.check( '都說這個時段不行 → 請案主改時段，不取消、不通知管理者',
+  ( select ( v ->> 'outcome' ) || ',' || ( v ->> 'cancelled' ) || ',' || (( v ->> 'options' )::int > 0 ) || ','
+           || ( v -> 'admin_line_user_ids' ) from rr where k = 'o1r' ),
+  'no_candidate,false,true,[]' );
+select pg_temp.check( 'o1r 等待案主改時段',
+  ( select status || ',' || ( needs_reschedule_at is not null ) || ',' || ( no_master_until is null )
+    from orders where id = ( select id from t where k = 'o1r' )),
+  'pending_dispatch,true,true' );
+
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 do $$
 begin
-  perform customer_reschedule(( select id from t where k = 'o1' ), '2026-12-25 13:00+08', '2026-12-25 17:00+08' );
+  perform customer_reschedule(( select id from t where k = 'o1r' ), '2026-12-25 13:00+08', '2026-12-25 17:00+08' );
   raise exception '✗ 超過預授權期限竟然可以改';
 exception when check_violation then
   raise notice '✓ 超過預授權期限不能改時段';
 end $$;
-select customer_reschedule(( select id from t where k = 'o1' ), '2026-10-15 13:00+08', '2026-10-15 17:00+08' );
+select customer_reschedule(( select id from t where k = 'o1r' ), '2026-10-15 13:00+08', '2026-10-15 17:00+08' );
 commit;
 select pg_temp.check( '改到 10/15 下午，回到待派單',
   ( select status || ',' || ( needs_reschedule_at is null ) || ',' || reschedule_count
-    from orders where id = ( select id from t where k = 'o1' )),
+    from orders where id = ( select id from t where k = 'o1r' )),
   'pending_dispatch,true,1' );
-select pg_temp.check( '改時段清掉「沒有師傅能接」',
-  ( select ( no_master_until is null )::text from orders where id = ( select id from t where k = 'o1' )), 'true' );
-select pg_temp.check( '拒絕、逾時過的 a1、a2 不會再派 → no_candidate，通知管理者',
-  ( select ( r ->> 'outcome' ) || ',' || ( r ->> 'reason' ) || ',' || ( r ->> 'options' ) || ',' || ( r -> 'admin_line_user_ids' )
-    from dispatch_next(( select id from t where k = 'o1' ), '2026-10-13 11:00+08' ) r ),
-  'no_candidate,slot_full,0,["Uadmin"]' );
+select pg_temp.check( '改時段後再派給 a1（上次只是那個時段不行）',
+  dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 11:00+08' ) ->> 'master_line_user_id', 'Um1' );
+select offer_release(( select id from t where k = 'o1r' ), '00000000-0000-0000-0000-0000000000a1', 'declined',
+                     '師傅拒絕：不接這張單', '2026-10-13 11:01+08', 'order' );
+select pg_temp.check( 'a1 不接這張單 → 改派 a2',
+  dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 11:02+08' ) ->> 'master_line_user_id', 'Um2' );
+select offer_release(( select id from t where k = 'o1r' ), '00000000-0000-0000-0000-0000000000a2', 'declined',
+                     '師傅拒絕：這個時段不行', '2026-10-13 11:03+08', 'slot' );
+select pg_temp.check( 'a2 其他時段還有空 → 再請案主改時段（不取消）',
+  dispatch_next(( select id from t where k = 'o1r' ), '2026-10-13 11:04+08' ) ->> 'cancelled', 'false' );
 
--- o1 等待中，案主自己撤單
+-- o1r 等待中，案主自己撤單
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select customer_withdraw(( select id from t where k = 'o1' ));
+select customer_withdraw(( select id from t where k = 'o1r' ));
 commit;
 select pg_temp.check( '案主撤單：不收費、預授權解除',
-  ( select status || ',' || payment_status from orders where id = ( select id from t where k = 'o1' )),
+  ( select status || ',' || payment_status from orders where id = ( select id from t where k = 'o1r' )),
   'cancelled,voided' );
 
 -- =====================================================================
@@ -214,9 +248,9 @@ select pg_temp.check( 'trial_payload 帶入 a1 當天其他已接的 2 張單',
 select pg_temp.check( '20:59 還沒到截止，不處理',
   ( select count(*) from dispatch_cutoff_sweep( '2026-10-13 20:59+08' ))::text, '0' );
 select pg_temp.check( '21:00 截止：o5（派給 a2 還沒回）被撤回並通知案主改時段（其他天還有空檔）',
-  ( select string_agg( customer_line_user_id || ',' || ( info ->> 'reason' ) || ',' || ( info ->> 'no_master_until' is null ), ',' )
+  ( select string_agg( customer_line_user_id || ',' || ( info ->> 'reason' ) || ',' || ( info ->> 'cancelled' ), ',' )
     from dispatch_cutoff_sweep( '2026-10-13 21:00+08' )),
-  'Ucust,cutoff,true' );
+  'Ucust,cutoff,false' );
 select pg_temp.check( '案主沒回應，時段開始前自動撤單',
   ( select count(*) from auto_cancel_unanswered( '2026-10-14 12:56+08' ))::text, '1' );
 select pg_temp.check( 'o5 已取消、預授權已解除',
@@ -240,8 +274,8 @@ select pg_temp.check( '同一張單不能重複回報',
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
-select pg_temp.check( 'a2 只看得到派過給他的 2 張（o1、o5）', ( select count(*) from orders )::text, '2' );
-select pg_temp.check( 'o1 已撤單，a2 看到 cancelled', my_offer_state(( select id from t where k = 'o1' )), 'cancelled' );
+select pg_temp.check( 'a2 只看得到派過給他的 3 張（o1、o1r、o5）', ( select count(*) from orders )::text, '3' );
+select pg_temp.check( 'o1 已取消，a2 看到 cancelled', my_offer_state(( select id from t where k = 'o1' )), 'cancelled' );
 commit;
 
 -- =====================================================================
@@ -288,23 +322,18 @@ select pg_temp.check( '拒絕過的不會再派 → no_candidate',
   dispatch_next(( select id from t where k = 'o9' ), '2026-10-14 09:06+08' ) ->> 'outcome', 'no_candidate' );
 
 -- =====================================================================
-\echo '--- 010：沒有師傅能接 → 通知管理者，到期自動撤單'
+\echo '--- 012：沒有師傅能接 → 立即取消（不再等平台協助）'
 -- =====================================================================
-select pg_temp.check( 'o9 只有 a1 符合且 a1 不接這張單 → 12 小時後（21:06）自動撤單',
-  ( select no_master_until::text from orders where id = ( select id from t where k = 'o9' )),
-  '2026-10-14 21:06:00+08' );
-select pg_temp.check( '重新檢查：還是沒人，不處理',
-  ( select count(*) from no_master_recheck( '2026-10-14 15:00+08' ))::text, '0' );
-select pg_temp.check( '21:05 還沒到期',
-  ( select count(*) from auto_cancel_unanswered( '2026-10-14 21:05+08' )
+select pg_temp.check( 'o9 只有 a1 符合且 a1 不接這張單 → 立即取消、解除預授權',
+  ( select status || ',' || payment_status || ',' || cancel_reason || ',' || ( no_master_until is null )
+    from orders where id = ( select id from t where k = 'o9' )),
+  'cancelled,voided,沒有師傅能接（系統自動取消）,true' );
+select pg_temp.check( '金流紀錄：void $0',
+  ( select string_agg( action || ':' || amount, ',' ) from payment_events where order_id = ( select id from t where k = 'o9' )),
+  'void:0' );
+select pg_temp.check( '已取消的單不會再被自動撤單',
+  ( select count(*) from auto_cancel_unanswered( '2026-10-14 21:06+08' )
     where order_id = ( select id from t where k = 'o9' ))::text, '0' );
-select pg_temp.check( '21:06 到期自動撤單（標記為沒有師傅能接）',
-  ( select string_agg( customer_line_user_id || ',' || no_master, ',' ) from auto_cancel_unanswered( '2026-10-14 21:06+08' )
-    where order_id = ( select id from t where k = 'o9' )),
-  'Ucust,true' );
-select pg_temp.check( 'o9 已取消、預授權已解除',
-  ( select status || ',' || payment_status || ',' || cancel_reason from orders where id = ( select id from t where k = 'o9' )),
-  'cancelled,voided,沒有師傅能接，平台未能在期限內安排（系統自動撤單）' );
 
 -- =====================================================================
 \echo '--- 010：拒絕分兩種'
@@ -329,10 +358,10 @@ select pg_temp.check( '記下拒絕原因與當時時段',
   ( select decline_scope || ',' || slot_start from dispatch_offers where order_id = ( select id from t where k = 'o10' )),
   'slot,2026-10-15 09:00:00+08' );
 select pg_temp.check( '同一個時段不會再派給 a1；其他時段 a1 有空 → 請案主改時段，不通知管理者',
-  ( select ( r ->> 'outcome' ) || ',' || ( r ->> 'reason' ) || ',' || ( r ->> 'no_master_until' is null )
+  ( select ( r ->> 'outcome' ) || ',' || ( r ->> 'reason' ) || ',' || ( r ->> 'cancelled' )
            || ',' || ( r -> 'admin_line_user_ids' )
     from dispatch_next(( select id from t where k = 'o10' ), '2026-10-14 10:06+08' ) r ),
-  'no_candidate,slot_full,true,[]' );
+  'no_candidate,slot_full,false,[]' );
 
 begin;
 set local role authenticated;
@@ -369,32 +398,13 @@ select pg_temp.check( 'a1 這次拒絕：不接這張單',
   offer_release(( select id from t where k = 'o10' ), '00000000-0000-0000-0000-0000000000a1', 'declined',
                 '師傅拒絕：不接這張單', '2026-10-14 10:15+08', 'order' ) ->> 'outcome',
   'declined' );
-select pg_temp.check( '改時段也沒人能接 → 沒有師傅能接，通知管理者',
-  ( select ( r ->> 'options' ) || ',' || ( r ->> 'no_master_until' ) || ',' || ( r -> 'admin_line_user_ids' )
+select pg_temp.check( '改時段也沒人能接 → 立即取消、通知管理者（012）',
+  ( select ( r ->> 'options' ) || ',' || ( r ->> 'cancelled' ) || ',' || ( r -> 'admin_line_user_ids' )
     from dispatch_next(( select id from t where k = 'o10' ), '2026-10-14 10:16+08' ) r ),
-  '0,2026-10-14T22:16:00+08:00,["Uadmin"]' );
-begin;
-set local role authenticated;
-set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select pg_temp.check( '改時段頁：每個時段都沒空',
-  ( select string_agg( slot_code || '=' || available, ',' order by slot_code )
-    from slot_availability( '南屯區', 'light', 24.15, 120.64, '2026-10-15', ( select id from t where k = 'o10' ))),
-  'afternoon=false,evening=false,morning=false' );
-commit;
-
-\echo '--- 010：平台找到新師傅 → 重新檢查後直接重新派單'
-insert into auth.users ( id ) values ( '00000000-0000-0000-0000-0000000000a4' );
-insert into users ( id, line_user_id, role, name ) values ( '00000000-0000-0000-0000-0000000000a4', 'Um4', 'master', '師傅4' );
-insert into master_profiles ( user_id, service_districts, skills, start_lat, start_lng, business_address )
-values ( '00000000-0000-0000-0000-0000000000a4', '{南屯區}', '{light}', 24.15, 120.65, '地址4' );
-insert into master_weekly_slots values ( '00000000-0000-0000-0000-0000000000a4', 4, 'afternoon' );
-select pg_temp.check( '原時段有 a4 能接 → redispatch',
-  ( select string_agg( kind, ',' ) from no_master_recheck( '2026-10-14 11:00+08' )), 'redispatch' );
-select pg_temp.check( '清掉等待狀態，交給 dispatch_expire 補派',
-  ( select count(*) from dispatch_expire( '2026-10-14 11:00+08' ) x where x = ( select id from t where k = 'o10' ))::text,
-  '1' );
-select pg_temp.check( '派給 a4',
-  dispatch_next(( select id from t where k = 'o10' ), '2026-10-14 11:00+08' ) ->> 'master_line_user_id', 'Um4' );
+  '0,true,["Uadmin"]' );
+select pg_temp.check( 'o10 已取消、預授權已解除',
+  ( select status || ',' || payment_status from orders where id = ( select id from t where k = 'o10' )),
+  'cancelled,voided' );
 
 \echo ''
 \echo '=== 007 派單資料層：全部通過 ==='

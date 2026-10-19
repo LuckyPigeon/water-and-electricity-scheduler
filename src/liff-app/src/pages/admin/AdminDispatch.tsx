@@ -1,7 +1,7 @@
 // 後台：派單狀態（A-01，只供查看；改派全部由系統自動處理）
 // - 派出時間、等待時長、逾時／拒絕／試排排不進的改派紀錄
 // - 所有師傅都排不進、已推播案主改時段的訂單，與案主是否已回應
-// - 改時段也沒有師傅能接：已通知管理者，顯示自動取消時間
+// - 改時段也沒有師傅能接：系統已立即取消並通知管理者（012），顯示取消原因
 // - 師傅回報無法前往（A-03：L2 前由管理者手動聯繫案主）
 // - ORS 自我測試（計劃第六章：W3 實測 ORS 是否接受 speed_factor）
 import { useCallback, useEffect, useState } from 'react';
@@ -38,7 +38,6 @@ interface Order {
   created_at: string;
   assigned_master_id: string | null;
   needs_reschedule_at: string | null;
-  no_master_until: string | null;
   reschedule_count: number;
   cancel_reason: string | null;
   master_cancelled_at: string | null;
@@ -70,7 +69,7 @@ export default function AdminDispatch() {
     const [ o, u ] = await Promise.all([
       supabase.from( 'orders' )
         .select( 'id, category, district, slot_start, slot_end, status, created_at, assigned_master_id, ' +
-          'needs_reschedule_at, no_master_until, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, ' +
+          'needs_reschedule_at, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, ' +
           'dispatch_offers(master_id, offered_at, response, responded_at, deadline_at, close_note), ' +
           'dispatch_trials(master_id, estimated_ok, ors_ok, outcome, duration_used, created_at)' )
         .gte( 'slot_end', since )
@@ -146,13 +145,7 @@ export default function AdminDispatch() {
               { o.assigned_master_id && `　師傅：${names[ o.assigned_master_id ] ?? '—'}` }
               { pending && `　已等 ${minutesSince( pending.offered_at )} 分（期限 ${pending.deadline_at ? shortTime( pending.deadline_at ) : '—'}）` }
             </div>
-            { o.no_master_until && (
-              <div className="notice">
-                沒有師傅能接（改時段也沒有空檔），{ shortTime( o.needs_reschedule_at! )} 已通知管理者與案主。
-                { shortTime( o.no_master_until )} 前沒安排好會自動取消；請師傅開放時段或調整私人行程後，系統會自動重新派單或通知案主改時段。
-              </div>
-            )}
-            { o.needs_reschedule_at && !o.no_master_until && (
+            { o.needs_reschedule_at && (
               <div className="notice">所有師傅都排不進，{ shortTime( o.needs_reschedule_at )} 已推播案主改時段或撤單，案主尚未回應。</div>
             )}
             { !o.needs_reschedule_at && o.reschedule_count > 0 && (

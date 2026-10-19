@@ -18,12 +18,13 @@
 //   { action: "ors_selftest" }                        管理者：測 ORS 是否接受 speed_factor／自訂矩陣
 //   { action: "ors_stress", masters?, orders? }       管理者：排程壓力測試（產生模擬訂單，ORS 排程後檢查）
 //   { action: "tick" }                                pg_cron 每 5 分鐘（header x-cron-secret）：
-//                                                     21:00 截止、沒有師傅能接的單重新檢查、逾時改派、自動撤單、
+//                                                     21:00 截止、逾時改派、自動撤單、
 //                                                     21:00 截止後排隔天路線並推播師傅與案主
 //
 // 派不出去時（dispatch_next 回 no_candidate）
 //   改時段還有空檔 → 推播案主「請改選時段」
-//   改時段也沒有師傅能接（no_master_until 有值）→ 推播管理者協助安排、推播案主「平台協助安排中，到期自動取消不收費」
+//   改時段也沒有師傅能接（cancelled = true，資料庫已立即取消並解除預授權）→ 推播案主「已為您取消，不收任何費用」、
+//   通知管理者（只是告知，不用處理；012，10/19 決定）
 //
 // respond 的回應 outcome（前端依此顯示）
 //   accepted          接單成功（附暫定路線 tentative）
@@ -206,7 +207,7 @@ interface DispatchResult {
   slot_start?: string;
   slot_end?: string;
   reason?: 'cutoff' | 'slot_full';
-  no_master_until?: string | null; // 有值 = 改時段也沒有師傅能接，到這個時間自動撤單
+  cancelled?: boolean; // true = 改時段也沒有師傅能接，資料庫已立即取消並解除預授權（012）
   admin_line_user_ids?: string[];
 }
 
@@ -217,21 +218,22 @@ async function dispatchOrder( orderId: string ) {
   } else if ( r.outcome === 'no_candidate' ) {
     await notifyNoCandidate( orderId, r );
   }
-  return { order_id: orderId, outcome: r.outcome, reason: r.reason, no_master: Boolean( r.no_master_until )};
+  return { order_id: orderId, outcome: r.outcome, reason: r.reason, cancelled: Boolean( r.cancelled )};
 }
 
-// 派不出去：改時段還有空檔 → 請案主改時段；改時段也沒人能接 → 先請管理者協助，案主等平台安排或自行取消
+// 派不出去：改時段還有空檔 → 請案主改時段；改時段也沒人能接 → 已立即取消，告知案主與管理者
 async function notifyNoCandidate( orderId: string, r: DispatchResult ) {
-  if ( !r.no_master_until ) {
+  if ( !r.cancelled ) {
     await push( r.customer_line_user_id ?? '', [ rescheduleFlex( orderId, r.slot_start!, r.slot_end! )]);
     return;
   }
-  await push( r.customer_line_user_id ?? '', [ noMasterFlex( orderId, r.no_master_until )]);
-  const why = r.reason === 'cutoff' ? '21:00 派單截止前沒有師傅接' : '這個時段沒有師傅能接';
-  const text = `【沒有師傅能接】\n訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
-    `${slotText( r.slot_start!, r.slot_end! )}\n${why}，預授權期限內改時段也沒有師傅有空檔。\n` +
-    `${deadlineText( r.no_master_until )} 前沒安排好，系統會自動取消（不收費）。\n` +
-    '可以請師傅開放可接時段或調整私人行程；有空檔後系統會自動重新派單，或通知案主改時段。';
+  await push( r.customer_line_user_id ?? '', [ noMasterCancelledFlex( orderId, r.slot_start!, r.slot_end! )]);
+  const why = r.reason === 'cutoff'
+    ? '21:00 派單截止前沒有師傅接'
+    : '這個時段沒有師傅能接（拒絕、逾時或排不進）';
+  const text = `【沒有師傅能接，已自動取消】\n訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
+    `${slotText( r.slot_start!, r.slot_end! )}\n原因：${why}，預授權期限內改時段也沒有師傅有空檔。\n` +
+    '已取消並解除預授權，也已通知案主（不收費）。';
   for ( const id of r.admin_line_user_ids ?? []) {
     await push( id, [{ type: 'text', text }]);
   }
@@ -520,25 +522,14 @@ async function scheduleDate( date: string ) {
 async function tick() {
   const result: Record<string, unknown> = {};
 
-  // 1. 21:00 派單截止：隔天還沒有人接 → 推播案主改時段或撤單（改時段也沒人能接 → 先通知管理者）
+  // 1. 21:00 派單截止：隔天還沒有人接 → 推播案主改時段或撤單（改時段也沒人能接 → 已立即取消，告知案主與管理者）
   const cut = await rpc<{ order_id: string; info: DispatchResult }[]>( 'dispatch_cutoff_sweep', {});
   for ( const c of cut ) {
     await notifyNoCandidate( c.order_id, c.info );
   }
   result.cutoff = cut.length;
 
-  // 2. 「沒有師傅能接」的單重新檢查：原時段有人能接 → 下一步重新派單；有其他時段可選 → 推播案主改時段
-  const rechecked = await rpc<{ order_id: string; kind: 'redispatch' | 'reschedule'; info: DispatchResult }[]>(
-    'no_master_recheck', {},
-  );
-  for ( const c of rechecked ) {
-    if ( c.kind === 'reschedule' ) {
-      await push( c.info.customer_line_user_id ?? '', [ rescheduleFlex( c.order_id, c.info.slot_start!, c.info.slot_end!, true )]);
-    }
-  }
-  result.rechecked = rechecked.map(( c ) => ({ order_id: c.order_id, kind: c.kind }));
-
-  // 3. 逾時改派、待派單補派（含上一步原時段又有人能接的單）
+  // 2. 逾時改派、待派單補派
   const expired = await rpc<string[]>( 'dispatch_expire', {});
   const ids = [ ...new Set( expired )]; // 保險起見去掉重複的訂單 id
   const dispatched = [];
@@ -552,23 +543,18 @@ async function tick() {
   }
   result.dispatched = dispatched;
 
-  // 4. 自動撤單：案主一直沒回應（原時段開始前）、或沒有師傅能接且平台沒能在期限內安排
-  const cancelled = await rpc<{ order_id: string; customer_line_user_id: string; no_master: boolean }[]>(
-    'auto_cancel_unanswered', {},
-  );
+  // 3. 自動撤單：請案主改時段後一直沒回應 → 原時段開始前
+  const cancelled = await rpc<{ order_id: string; customer_line_user_id: string }[]>( 'auto_cancel_unanswered', {});
   for ( const c of cancelled ) {
     await push( c.customer_line_user_id, [{
       type: 'text',
-      text: c.no_master
-        ? '很抱歉，目前這一區暫時沒有師傅能接這類工作，已為您取消預約，不收任何費用，預授權已解除' +
-          '（額度釋放時間依發卡銀行而定）。之後有師傅加入或空出時間，歡迎再預約。'
-        : '您的預約因為沒有師傅排得進、且在時段開始前沒有收到您的回覆，系統已自動取消，不收任何費用，預授權已解除' +
-          '（額度釋放時間依發卡銀行而定）。',
+      text: '您的預約因為沒有師傅排得進、且在時段開始前沒有收到您的回覆，系統已自動取消，不收任何費用，預授權已解除' +
+        '（額度釋放時間依發卡銀行而定）。',
     }]);
   }
   result.auto_cancelled = cancelled.length;
 
-  // 5. 前一晚排程：21:00 截止後，隔天（或今天還沒排到的）已接單 → ORS 排程、推播師傅與案主
+  // 4. 前一晚排程：21:00 截止後，隔天（或今天還沒排到的）已接單 → ORS 排程、推播師傅與案主
   //    ORS 失敗不寫入，下一輪 tick 自動重試；排不進的單由管理者處理，不自動重試
   const targets = await rpc<{ master_id: string; route_date: string }[]>( 'route_targets', {});
   const routed = [];
@@ -998,24 +984,18 @@ function offerFlex( orderId: string, r: DispatchResult ): LineMessage {
   };
 }
 
-// fresh：原本「沒有師傅能接」，平台安排後有其他時段可選了
-function rescheduleFlex( orderId: string, start: string, end: string, fresh = false ): LineMessage {
+function rescheduleFlex( orderId: string, start: string, end: string ): LineMessage {
   const slot = slotText( start, end );
   return {
     type: 'flex',
-    altText: fresh
-      ? '有師傅可以接您的預約了，請改選時段或取消（不收費）'
-      : `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
+    altText: `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
     contents: {
       type: 'bubble',
       body: {
         type: 'box', layout: 'vertical', spacing: 'sm',
         contents: [
-          { type: 'text', text: fresh ? '有新的時段可以選了' : '請改選時段', weight: 'bold', size: 'lg' },
-          {
-            type: 'text', wrap: true, size: 'sm',
-            text: fresh ? `${slot} 仍然沒有師傅，但其他時段有師傅可以接了。` : `您選的 ${slot} 目前沒有師傅排得進去。`,
-          },
+          { type: 'text', text: '請改選時段', weight: 'bold', size: 'lg' },
+          { type: 'text', wrap: true, size: 'sm', text: `您選的 ${slot} 目前沒有師傅排得進去。` },
           { type: 'text', text: '請改選其他時段，或取消預約（不收任何費用）。', wrap: true, size: 'sm' },
           {
             type: 'text', size: 'xs', color: '#888888', wrap: true, margin: 'md',
@@ -1034,34 +1014,13 @@ function rescheduleFlex( orderId: string, start: string, end: string, fresh = fa
   };
 }
 
-// 改時段也沒有師傅能接：平台協助安排中，到期自動取消
-function noMasterFlex( orderId: string, until: string ): LineMessage {
-  return {
-    type: 'flex',
-    altText: '目前沒有師傅能接您的預約，平台正在協助安排',
-    contents: {
-      type: 'bubble',
-      body: {
-        type: 'box', layout: 'vertical', spacing: 'sm',
-        contents: [
-          { type: 'text', text: '平台正在協助安排', weight: 'bold', size: 'lg' },
-          { type: 'text', text: '這一區目前沒有師傅能接這類工作，改時段也還沒有空檔。', wrap: true, size: 'sm' },
-          { type: 'text', text: '有師傅能接時，會再用 LINE 通知您。', wrap: true, size: 'sm' },
-          {
-            type: 'text', size: 'xs', color: '#888888', wrap: true, margin: 'md',
-            text: `${deadlineText( until )} 前仍無法安排，系統會自動取消並解除預授權，不收任何費用。您也可以現在取消。`,
-          },
-        ],
-      },
-      footer: {
-        type: 'box', layout: 'vertical',
-        contents: [{
-          type: 'button', style: 'secondary',
-          action: { type: 'uri', label: '查看或取消', uri: liffLink( `/orders/${orderId}/reschedule` )},
-        }],
-      },
-    },
-  };
+// 改時段也沒有師傅能接：已立即取消（012）
+function noMasterCancelledFlex( orderId: string, start: string, end: string ): LineMessage {
+  return simpleFlex( '目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用', [
+    { text: '預約已取消', bold: true },
+    { text: `您預約的 ${slotText( start, end )}：目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用，預授權已解除。` },
+    { text: '預授權額度釋放時間依發卡銀行而定。', small: true },
+  ], { label: '查看預約', path: `/orders/${orderId}` });
 }
 
 function acceptedText( o: TrialOrder ) {
