@@ -37,8 +37,9 @@ export default function AdminRoutes() {
   const [ error, setError ] = useState<string>();
   const [ busy, setBusy ] = useState( false );
   const [ runResult, setRunResult ] = useState<string>();
-  const [ stressM, setStressM ] = useState( 3 );
-  const [ stressN, setStressN ] = useState( 6 );
+  // 存字串：清空時就是空字串，不會變回 0
+  const [ stressM, setStressM ] = useState( '3' );
+  const [ stressN, setStressN ] = useState( '6' );
   const [ stress, setStress ] = useState<string>();
   const [ beforeCutoff, setBeforeCutoff ] = useState( false ); // 還沒到預約日前一晚 21:00 派單截止
 
@@ -201,16 +202,30 @@ export default function AdminRoutes() {
         <div className="field two-col">
           <div>
             <label>模擬師傅（1～5）</label>
-            <input className="input" type="number" min={ 1 } max={ 5 } value={ stressM } onChange={( e ) => setStressM( Number( e.target.value ))} />
+            <input
+              className="input"
+              type="number"
+              min={ 1 }
+              max={ 5 }
+              value={ stressM }
+              onChange={( e ) => setStressM( e.target.value )}
+            />
           </div>
           <div>
             <label>每位訂單數（2～10）</label>
-            <input className="input" type="number" min={ 2 } max={ 10 } value={ stressN } onChange={( e ) => setStressN( Number( e.target.value ))} />
+            <input
+              className="input"
+              type="number"
+              min={ 2 }
+              max={ 10 }
+              value={ stressN }
+              onChange={( e ) => setStressN( e.target.value )}
+            />
           </div>
         </div>
-        <button type="button" className="btn" onClick={() => {
+        <button type="button" className="btn" disabled={ !stressM || !stressN } onClick={() => {
           setStress( '測試中…' );
-          orsStress( stressM, stressN )
+          orsStress( Number( stressM ), Number( stressN ))
             .then(( r ) => setStress(( r.ok ? '✓ 通過\n' : '✗ 有問題\n' ) + JSON.stringify( r, null, 2 )))
             .catch(( e: Error ) => setStress( e.message ));
         }}>執行</button>
