@@ -8,8 +8,8 @@
 --      改時段還有空檔 → 照舊請案主改時段（不變）
 --   2. 停用「平台協助安排」：刪除 no_master_recheck；auto_cancel_unanswered 拿掉 no_master_until 的分支
 --      （回傳欄位少了 no_master，要先刪再建）
---   3. 部署當下還在「平台協助安排中」（no_master_until 有值）的訂單，一併取消並解除預授權
---      （列在本檔最後的查詢結果；這些案主不會自動收到推播，有的話請管理者手動通知）
+--   3. 一次性清理：部署當下還在「平台協助安排中」（no_master_until 有值）的訂單，一併取消並解除預授權
+--      （跑本檔時自動處理，不留函式；列在本檔最後的查詢結果；這些案主不會自動收到推播，有的話請手動通知）
 --   dispatch_settings.no_master_grace_min、orders.no_master_until 欄位保留不用（不刪欄位，避免舊資料或舊程式出錯）
 --
 -- 使用方式：SQL Editor 貼上整份 → Run（可重複執行）
@@ -88,43 +88,13 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- 3. 部署當下還在「平台協助安排中」的訂單：一併取消、解除預授權
--- ---------------------------------------------------------------------
-create or replace function public.cancel_no_master_waiting(p_at timestamptz default now())
-returns table (order_id uuid, slot_start timestamptz, district text, customer_line_user_id text)
-language plpgsql security definer set search_path = public as $$
-declare
-  r record;
-begin
-  for r in
-    select o.id, o.customer_id, o.slot_start, o.district from orders o
-    where o.no_master_until is not null and o.status = 'pending_dispatch'
-    for update
-  loop
-    update dispatch_offers set response = 'withdrawn', responded_at = p_at, close_note = '沒有師傅能接，系統自動取消'
-     where dispatch_offers.order_id = r.id and response = 'pending';
-    update orders set status = 'cancelled', assigned_master_id = null, cancelled_at = p_at,
-                      cancel_reason = '沒有師傅能接（系統自動取消）', cancel_fee = 0, cancelled_by = 'system',
-                      needs_reschedule_at = null, no_master_until = null
-     where id = r.id;
-    perform mock_void(r.id);
-    order_id := r.id;
-    slot_start := r.slot_start;
-    district := r.district;
-    customer_line_user_id := (select line_user_id from users where id = r.customer_id);
-    return next;
-  end loop;
-end $$;
-
--- ---------------------------------------------------------------------
 -- 權限：只開放給 service_role
 -- ---------------------------------------------------------------------
 do $$
 declare f text;
 begin
   foreach f in array array[
-    'mark_needs_reschedule(uuid,text,timestamptz)', 'auto_cancel_unanswered(timestamptz)',
-    'cancel_no_master_waiting(timestamptz)']
+    'mark_needs_reschedule(uuid,text,timestamptz)', 'auto_cancel_unanswered(timestamptz)']
   loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
@@ -134,5 +104,32 @@ end $$;
 comment on column public.dispatch_settings.no_master_grace_min is '012 起不使用（沒有師傅能接改為立即取消）';
 comment on column public.orders.no_master_until is '012 起不使用（沒有師傅能接改為立即取消）';
 
--- 執行：結果列出本次取消的訂單（沒有就是 0 筆）；這些案主不會自動收到推播
-select * from public.cancel_no_master_waiting();
+-- ---------------------------------------------------------------------
+-- 3. 一次性清理：部署當下還在「平台協助安排中」（no_master_until 有值）的訂單，一併取消、解除預授權、撤回派單
+--    不建函式，跑完不留東西；重跑時已經沒有這種訂單，0 筆。
+--    最後的查詢結果列出本次取消的訂單（SQL Editor 會顯示）；這些案主不會自動收到推播，不是自己的測試單就手動通知。
+-- ---------------------------------------------------------------------
+drop table if exists pg_temp.no_master_cleanup;
+create temp table no_master_cleanup as
+  select id from public.orders where no_master_until is not null and status = 'pending_dispatch';
+
+do $$
+declare
+  r record;
+begin
+  for r in select id from no_master_cleanup loop
+    update public.dispatch_offers set response = 'withdrawn', responded_at = now(), close_note = '沒有師傅能接，系統自動取消'
+     where order_id = r.id and response = 'pending';
+    update public.orders set status = 'cancelled', assigned_master_id = null, cancelled_at = now(),
+                             cancel_reason = '沒有師傅能接（系統自動取消）', cancel_fee = 0, cancelled_by = 'system',
+                             needs_reschedule_at = null, no_master_until = null
+     where id = r.id;
+    perform public.mock_void(r.id);
+  end loop;
+end $$;
+
+select o.id as order_id, o.slot_start, o.district, u.line_user_id as customer_line_user_id
+  from no_master_cleanup c
+  join public.orders o on o.id = c.id
+  left join public.users u on u.id = o.customer_id
+ order by o.slot_start;

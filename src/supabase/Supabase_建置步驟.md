@@ -139,14 +139,14 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `009_redispatch_withdrawn.sql` | 只有 10/14 前跑過 007 的資料庫要補跑 | 21:00 截止時被撤回派單的師傅（當時還在等他回覆），案主改時段後可以再派給他；拒絕、逾時、排不進的仍排除。沒跑的話，這些師傅改時段後不會再收到這張單 |
 | `010_decline_scope_no_master.sql` | 只有 10/15 前跑過 007 的資料庫要補跑（在 009 之後）；**要跟新版 Edge Function `dispatch` 與前端一起上** | `dispatch_offers` 加 `slot_start`、`decline_scope`（拒絕原因：這個時段不行／不接這張單）；`orders` 加 `no_master_until`；`dispatch_settings` 加 `no_master_grace_min`（預設 720 分）。新函式 `offer_blocks`、`slot_has_master`、`reschedule_options`、`mark_needs_reschedule`、`no_master_recheck`；`slot_availability` 多一個參數 `p_order_id`（改時段頁用），`offer_release` 多 `p_scope`，`dispatch_cutoff_sweep`、`auto_cancel_unanswered` 回傳欄位改了（舊版先刪再建）。舊的拒絕紀錄都當作「不接這張單」 |
 | `011_route_and_finish.sql` | 跑過 007（舊資料庫含 009、010）之後執行；**要跟新版 Edge Function `dispatch` 與前端一起上**（W4） | 前一晚排程與完工、取消。`orders` 加 `eta`（預計抵達時間）、`scheduled_at`、`eta_notified_at`、`route_failed_at`／`route_failed_note`、`cancel_fee`、`cancelled_by`；`daily_routes` 加 `depart_at`、`failed_order_ids`、`notified_at`；`dispatch_settings` 加 `cancel_free_until`（21:00）、`cancel_fee`（300）、`platform_fee`（0）。新函式 `route_payload`、`route_targets`、`route_masters`、`route_save`、`route_mark_notified`、`order_start`、`order_complete`、`cancel_quote`、`my_cancel_quote`、`order_cancel_by_customer`、`mock_capture`、`mock_charge`、`admin_cancel_list`、`admin_mark_cancel`；改 `offer_state`（過了 21:00 截止不能再接隔天的單）、`customer_withdraw`（記 `cancel_fee`、`cancelled_by`）。不用重跑 008：排程由原本的 tick 執行 |
-| `012_no_master_cancel.sql` | 跑過 011 之後、**新版 Edge Function `dispatch` 部署後緊接著**執行（順序見 `functions/dispatch/README.md`「W4 部署」） | 「沒有師傅能接」改為立即取消（10/19 決定，取代 010 的平台協助安排 12 小時）。改 `mark_needs_reschedule`：改時段也沒有師傅能接 → 直接取消、解除預授權（`cancel_reason`：沒有師傅能接（系統自動取消））；刪除 `no_master_recheck`；`auto_cancel_unanswered` 拿掉 `no_master_until` 分支（回傳欄位改了，先刪再建）；新函式 `cancel_no_master_waiting`：部署當下還在平台協助中的訂單一併取消（檔案最後會執行並列出，案主不會自動收到推播）。`dispatch_settings.no_master_grace_min`、`orders.no_master_until` 欄位保留不用 |
+| `012_no_master_cancel.sql` | 跑過 011 之後、**新版 Edge Function `dispatch` 部署後緊接著**執行（順序見 `functions/dispatch/README.md`「W4 部署」） | 「沒有師傅能接」改為立即取消（10/19 決定，取代 010 的平台協助安排 12 小時）。改 `mark_needs_reschedule`：改時段也沒有師傅能接 → 直接取消、解除預授權（`cancel_reason`：沒有師傅能接（系統自動取消））；刪除 `no_master_recheck`；`auto_cancel_unanswered` 拿掉 `no_master_until` 分支（回傳欄位改了，先刪再建）；檔案最後的一次性清理：部署當下還在平台協助中的訂單一併取消、解除預授權、撤回派單（不留函式；查詢結果列出取消了哪些單，重跑為 0 筆；案主不會自動收到推播）。`dispatch_settings.no_master_grace_min`、`orders.no_master_until` 欄位保留不用 |
 
 **W4 檢查：**
 ```sql
 select proname from pg_proc where pronamespace = 'public'::regnamespace
   and proname in ('route_payload','route_targets','route_masters','route_save','route_mark_notified','order_start',
                   'order_complete','cancel_quote','my_cancel_quote','order_cancel_by_customer','mock_capture','mock_charge',
-                  'admin_cancel_list','admin_mark_cancel','cancel_no_master_waiting') order by 1;   -- 15 筆，不重複
+                  'admin_cancel_list','admin_mark_cancel') order by 1;   -- 14 筆，不重複
 select count(*) from pg_proc where proname = 'no_master_recheck';   -- 0（012 已刪除）
 select cancel_free_until, cancel_fee, platform_fee from public.dispatch_settings;   -- 21:00:00、300、0
 ```
