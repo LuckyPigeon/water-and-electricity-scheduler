@@ -167,6 +167,16 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 
 ---
 
+## 清除測試資料（同學測試、封測開始前）
+
+`dev` 站和正式站共用同一個 Supabase 專案，開發時下的單會混進測試資料。開始給同學（或封測案主）用之前，照 `tools/clear_test_data.sql` 清掉：
+
+1. SQL Editor 只貼「步驟 1」→ Run，看會刪幾筆（訂單、派單、試排、金流、排程、私人行程）
+2. 確認後只貼「步驟 2」→ Run，最後顯示的筆數都應該是 0
+3. Dashboard → Storage → `order-media` 手動刪照片與影片（用 SQL 只會刪紀錄，實體檔案還在）
+
+帳號與角色、師傅設定、每週可接時段、分類、服務區域、時段、派單係數、pg_cron 排程都會保留。刪了就救不回來。
+
 ## 資料表設計重點（與實作計畫的差異）
 - **時間欄位一律 `timestamptz`**（`slot_start`／`slot_end`），取代原本的 `date`＋時間；查隔天行程用 `at time zone 'Asia/Taipei'`
 - **`category_defaults`**：分類＋預設施工時間（水龍頭 30 分、燈具 45 分、馬桶 60 分…）＋ **`domain`（水／電／皆可）**；下單時自動帶入 `default_duration` 與 `estimated_duration`。`domain` 封測期間用來累積各領域完成量，正式版計算媒合分數
