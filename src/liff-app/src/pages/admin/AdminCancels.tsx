@@ -52,7 +52,7 @@ export default function AdminCancels() {
 
   return (
     <div className="page wide">
-      <Link to="/" className="link-btn">‹ 首頁</Link>
+      <Link to="/admin" className="link-btn">‹ 後台</Link>
       <h1>取消紀錄</h1>
       <p className="muted small">近 30 天。封測取消費由平台保留；標記正當／可疑並記錄應補償師傅的金額，用來估算正式版補償。</p>
       <div className="chips" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>

@@ -35,6 +35,7 @@ push 到 GitHub `master` → Netlify 依 repo 根目錄的 `netlify.toml` 自動
 | `/master/settings` | 師傅設定：服務區域、技能、每週可接時段、出發地點、真實聯絡地址、手機、暫停接單 | M-01 |
 | `/master/jobs` | 私人行程 | M-02 |
 | `/offers/:id` | 接單頁（Flex 推播按鈕開這頁）：接單／拒絕、調整施工時間、補充說明；已接下後可按「無法前往」 | M-03、M-04、M-08 |
+| `/admin` | 後台首頁：各後台頁面入口與需要處理的數量（首頁只有一顆「後台」按鈕） | — |
 | `/admin/dispatch` | 後台：派單狀態（只供查看）、ORS 自我測試 | A-01、A-03 |
 
 - 四個步驟共用一份草稿（`order/draft.tsx`），存在手機的 localStorage，關掉 LINE 再回來還在；送出成功後清空

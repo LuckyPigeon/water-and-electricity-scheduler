@@ -50,11 +50,7 @@ export default function Home() {
         <Link className="btn block" to="/master">師傅專區（派單、設定、私人行程）</Link>
       )}
       { me.role === 'admin' && (
-        <>
-          <Link className="btn block" to="/admin/dispatch">後台：派單狀態</Link>
-          <Link className="btn block" to="/admin/routes">後台：排程</Link>
-          <Link className="btn block" to="/admin/cancels">後台：取消紀錄</Link>
-        </>
+        <Link className="btn block" to="/admin">後台</Link>
       )}
 
       { mine && mine.length > 0 && (

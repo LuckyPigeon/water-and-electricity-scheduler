@@ -114,7 +114,7 @@ export default function AdminDispatch() {
 
   return (
     <div className="page wide">
-      <Link to="/" className="link-btn">‹ 首頁</Link>
+      <Link to="/admin" className="link-btn">‹ 後台</Link>
       <h1>派單狀態</h1>
       <p className="muted small">只供查看：逾時改派、排不進改派、通知案主改時段都由系統自動處理（每 5 分鐘檢查一次）。</p>
 

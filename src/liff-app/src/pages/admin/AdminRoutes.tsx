@@ -105,7 +105,7 @@ export default function AdminRoutes() {
 
   return (
     <div className="page wide">
-      <Link to="/" className="link-btn">‹ 首頁</Link>
+      <Link to="/admin" className="link-btn">‹ 後台</Link>
       <h1>排程</h1>
       <p className="muted small">每晚 21:00 派單截止後，系統每 5 分鐘檢查一次，自動排好隔天路線並推播師傅與案主。</p>
 

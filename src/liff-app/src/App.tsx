@@ -13,6 +13,7 @@ import MasterHome from './pages/master/MasterHome';
 import MasterSettings from './pages/master/MasterSettings';
 import PersonalJobs from './pages/master/PersonalJobs';
 import OfferPage from './pages/master/OfferPage';
+import AdminHome from './pages/admin/AdminHome';
 import AdminDispatch from './pages/admin/AdminDispatch';
 import AdminRoutes from './pages/admin/AdminRoutes';
 import AdminCancels from './pages/admin/AdminCancels';
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/master/jobs" element={ <PersonalJobs /> } />
           <Route path="/master/route" element={ <RoutePage /> } />
           <Route path="/offers/:id" element={ <OfferPage /> } />
+          <Route path="/admin" element={ <AdminHome /> } />
           <Route path="/admin/dispatch" element={ <AdminDispatch /> } />
           <Route path="/admin/routes" element={ <AdminRoutes /> } />
           <Route path="/admin/cancels" element={ <AdminCancels /> } />
