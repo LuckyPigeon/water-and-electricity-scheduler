@@ -73,6 +73,7 @@
 ├── MVP實作計劃.md          # MVP 與封測的範圍、邏輯與時程
 ├── MVP_User_Stories.md     # User Story 與驗收清單
 ├── 理想階段計劃.md          # 正式上線後的功能藍圖與商業模式
+├── 封測問題整理.md          # 封測訪談題、觀察項目、要向外部確認的事
 ├── netlify.toml            # Netlify 自動部署設定
 ├── CLAUDE.md               # 給 Claude Code 對話的工作規則（分支、部署、文件同步）
 └── src/
@@ -86,4 +87,5 @@
 - [MVP 實作計劃](MVP實作計劃.md)
 - [MVP User Stories](MVP_User_Stories.md)
 - [理想階段計劃](理想階段計劃.md)
+- [封測問題整理](封測問題整理.md)
 - [Supabase 建置步驟](src/supabase/Supabase_建置步驟.md)
