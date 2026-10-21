@@ -747,6 +747,11 @@ async function orsSolve( p: RoutePayload, mode: TravelMode ): Promise<Solution> 
   };
 }
 
+// ORS step 的 id 從 1 起算；沒有 id 就回 undefined，不靠 arr[ -1 ] 剛好是 undefined
+function byStepId<T>( arr: T[], id: number | undefined ): T | undefined {
+  return id !== undefined ? arr[ id - 1 ] : undefined;
+}
+
 // 檢查 ORS 回傳的路線：每站在前一站結束後才到、施工開始在時段內、私人行程照固定時間
 function checkSteps(
   steps: OrsStep[],
@@ -765,19 +770,25 @@ function checkSteps(
       continue;
     }
     const begin = s.arrival + ( s.waiting_time ?? 0 );
-    const label = s.type === 'job' ? `訂單 ${orders[( s.id ?? 0 ) - 1 ]?.id.slice( 0, 8 )}` : `私人行程 ${s.id}`;
+    const label = s.type === 'job' ? `訂單 ${byStepId( orders, s.id )?.id.slice( 0, 8 )}` : `私人行程 ${s.id}`;
     if ( s.arrival < free - 1 ) {
       out.push( `${label} 在前一站結束前就抵達（${hhmmOfSec( s.arrival )} < ${hhmmOfSec( free )}）` );
     }
     if ( s.type === 'job' ) {
-      const [ tw0, tw1 ] = jobs[( s.id ?? 0 ) - 1 ]?.time_windows[ 0 ] ?? [ 0, 0 ];
-      // VROOM 的時段限制套在開始施工時間；setup 算在前或後都接受（容許 1 分鐘誤差）
-      const okAt = ( t: number ) => t >= tw0 - 60 && t <= tw1 + 60;
-      if ( !okAt( begin ) && !okAt( begin + ( s.setup ?? 0 ))) {
-        out.push( `${label} 開始時間 ${hhmmOfSec( begin )} 不在時段 ${hhmmOfSec( tw0 )}–${hhmmOfSec( tw1 )}` );
+      const tw = byStepId( jobs, s.id )?.time_windows[ 0 ];
+      if ( !tw ) {
+        // 找不到對應的 job 是資料對不上，不要當成「不在時段 00:00–00:00」
+        out.push( `${label} 找不到對應的時段（step id=${s.id}）` );
+      } else {
+        const [ tw0, tw1 ] = tw;
+        // VROOM 的時段限制套在開始施工時間；setup 算在前或後都接受（容許 1 分鐘誤差）
+        const okAt = ( t: number ) => t >= tw0 - 60 && t <= tw1 + 60;
+        if ( !okAt( begin ) && !okAt( begin + ( s.setup ?? 0 ))) {
+          out.push( `${label} 開始時間 ${hhmmOfSec( begin )} 不在時段 ${hhmmOfSec( tw0 )}–${hhmmOfSec( tw1 )}` );
+        }
       }
     } else {
-      const want = breaks[( s.id ?? 0 ) - 1 ]?.time_windows[ 0 ][ 0 ];
+      const want = byStepId( breaks, s.id )?.time_windows[ 0 ]?.[ 0 ];
       if ( want !== undefined && Math.abs( begin - want ) > 60 ) {
         out.push( `${label} 開始時間 ${hhmmOfSec( begin )} 不是 ${hhmmOfSec( want )}` );
       }
