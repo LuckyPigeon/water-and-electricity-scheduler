@@ -77,8 +77,7 @@
 ├── CLAUDE.md               # 給 Claude Code 對話的工作規則（分支、部署、文件同步）
 └── src/
     ├── liff-app/           # LIFF 前端（React，W2 起）
-    ├── liff-web/           # W1 登入測試頁（React 版上線後移除）
-    ├── ORS/                # OpenRouteService 排程測試
+    ├── ORS/                # W1 OpenRouteService spike 的結論（測試頁已刪除，現在用後台的 ORS 自我測試、排程壓力測試）
     └── supabase/           # 資料表 SQL、Edge Functions、建置步驟
 ```
 

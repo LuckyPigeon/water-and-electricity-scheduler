@@ -1,6 +1,6 @@
 # ORS spike（W1）
 
-> 2026/10/07 完成。測試頁：`ors-spike.html`（Chrome 直接開啟，貼上 ORS API key 執行）。
+> 2026/10/07 完成。當時的測試頁 `ors-spike.html` 已於 2026/10/21 刪除：接單試排與前一晚排程都在 Edge Function `dispatch`，要再驗證 ORS 用後台「派單狀態」頁的「ORS 自我測試」、「排程」頁的「排程壓力測試」。這份文件保留 spike 的結論（計劃第六章有引用）。
 
 ## 目的
 確認 W3 接單試排、W4 前一晚排程要用的 OpenRouteService 呼叫方式可行（2026/10/11 起派單篩選改由 Supabase 估算，ORS 只在師傅接單與前一晚排程時呼叫）：

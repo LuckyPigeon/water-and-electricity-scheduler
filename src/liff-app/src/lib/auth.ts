@@ -1,5 +1,5 @@
 // LIFF 登入 → line-login Edge Function 驗證 ID token → 換成 Supabase session
-// 流程與 W1 的 liff-web/index.html 相同，只是搬成模組。
+// 流程與 W1 的登入測試頁（liff-web/index.html，已刪除）相同，只是搬成模組。
 import liff from '@line/liff';
 import { LIFF_ID, SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { supabase, type AppUser } from './supabase';

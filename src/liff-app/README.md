@@ -1,6 +1,6 @@
 # liff-app
 
-LIFF 前端（Vite + React + TypeScript）。W2 起取代 `liff-web/` 的 demo 頁。
+LIFF 前端（Vite + React + TypeScript）。W2 起取代 W1 的登入測試頁 `liff-web/`（2026/10/21 已刪除）。
 
 ## 本機開發
 
