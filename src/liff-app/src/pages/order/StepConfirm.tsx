@@ -143,6 +143,10 @@ export default function StepConfirm() {
             <strong>師傅無法前往：</strong>我們會通知您選擇撤單或改期，不收任何費用；若在預約時段開始前未回覆，視同撤單，預授權立即解除。
           </li>
           <li>
+            <strong>現場加做：</strong>師傅後面可能還有其他預約，現場臨時加做的項目，師傅可能需要請您另外預約；
+            想一起處理的問題請寫在問題描述裡。
+          </li>
+          <li>
             <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${ PLATFORM_FEE }
             { PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>

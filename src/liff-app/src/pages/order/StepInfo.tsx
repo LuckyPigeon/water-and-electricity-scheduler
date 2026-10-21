@@ -179,6 +179,9 @@ export default function StepInfo() {
           value={ draft.description ?? '' }
           onChange={( e ) => update({ description: e.target.value })}
         />
+        <p className="muted small" style={{ margin: 0 }}>
+          有其他想一起處理的問題，請一起寫在這裡，師傅接單時會一起估施工時間與材料。
+        </p>
       </section>
 
       <section className="field">

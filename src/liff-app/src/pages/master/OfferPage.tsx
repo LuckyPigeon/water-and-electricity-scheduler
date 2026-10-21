@@ -245,7 +245,7 @@ export default function OfferPage() {
           <section className="field">
             <label>預估施工時間（分鐘）</label>
             <p className="muted small" style={{ margin: 0 }}>
-              分類預設 { def } 分鐘。看完照片覺得要更久就調長；調長後若排不進案主時段，會請你縮短或拒絕。
+              分類預設 { def } 分鐘。看完照片覺得要更久就調長，描述有多項問題時也記得調長；調長後若排不進案主時段，會請你縮短或拒絕。
             </p>
             <div className="stepper">
               <button type="button" className="btn" onClick={() => setDuration(( d ) => Math.max( 10, ( d ?? def ) - 15 ))}>−15</button>

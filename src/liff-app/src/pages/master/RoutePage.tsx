@@ -115,12 +115,16 @@ export default function RoutePage() {
       )}
       { orders?.length === 0 && route === null && <p className="muted">這天沒有已接的單。</p> }
 
-      { route?.stops.map(( s ) => (
+      { route && route.stops.some(( s ) => s.type === 'order' ) && (
+        <p className="muted small">案主現場要求加做時，先看「下一個行程」來不來得及；來不及就請案主另外預約。</p>
+      )}
+
+      { route?.stops.map(( s, i ) => (
         s.type === 'personal'
           ? <PersonalRow key={ `p${s.job_id}` } stop={ s } />
           : byId.get( s.order_id ) && (
             <StopCard key={ s.order_id } seq={ s.seq } order={ byId.get( s.order_id )! } eta={ s.eta } media={ media }
-              catName={ catName } onChanged={ load } />
+              catName={ catName } onChanged={ load } next={ nextText( route.stops, i, byId )} />
           )
       ))}
 
@@ -142,6 +146,19 @@ export default function RoutePage() {
   );
 }
 
+// 這一站之後的下一個行程：下一站訂單（跳過已取消的）或私人行程；沒有就是最後一站
+function nextText( stops: RouteStop[], i: number, byId: Map<string, Order> ): string {
+  for ( const s of stops.slice( i + 1 )) {
+    if ( s.type === 'personal' ) {
+      return `下一個行程：${hhmm( s.start )} 私人行程`;
+    }
+    if ( byId.get( s.order_id )?.status !== 'cancelled' ) {
+      return `下一個行程：第 ${s.seq} 站，預計 ${hhmm( s.eta )} 抵達`;
+    }
+  }
+  return '這是這天最後一站';
+}
+
 function PersonalRow({ stop }: { stop: Extract<RouteStop, { type: 'personal' }> }) {
   return (
     <div className="card route-personal small">
@@ -150,8 +167,9 @@ function PersonalRow({ stop }: { stop: Extract<RouteStop, { type: 'personal' }> 
   );
 }
 
-function StopCard({ seq, order: o, eta, media, catName, onChanged, note }: {
+function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }: {
   seq?: number;
+  next?: string;
   order: Order;
   eta?: string;
   media: Record<string, string>;
@@ -197,6 +215,7 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note }: {
           `施工約 ${o.estimated_duration ?? o.default_duration ?? '?'} 分`,
         ].filter( Boolean ).join( '｜' )}
       </div>
+      { next && !cancelled && o.status !== 'completed' && <div className="small">{ next }</div> }
       { note && <p className="notice small">{ note }</p> }
       <div>{ o.address }</div>
       { propertyText( o.property_info ) && <div className="small">{ propertyText( o.property_info )}</div> }
