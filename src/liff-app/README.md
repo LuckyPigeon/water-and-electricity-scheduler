@@ -7,7 +7,6 @@ LIFF 前端（Vite + React + TypeScript）。W2 起取代 W1 的登入測試頁 
 ```bash
 cd src/liff-app
 npm install
-cp .env.example .env.local   # 填入 LIFF ID、Supabase URL、publishable key（值見根目錄 netlify.toml）
 npm run dev
 ```
 
