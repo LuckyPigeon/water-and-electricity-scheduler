@@ -2,12 +2,13 @@
 
 > 涵蓋 W1 起所有資料庫與 Edge Function 的建置；每週新增的部分在各「Wx 新增」段落。
 >
-> 最後更新：2026/10/15（新增 `010_decline_scope_no_master.sql`：師傅拒絕分兩種、改時段頁看派單條件 5、沒有師傅能接先通知管理者）。2026/10/14（新增 `009_redispatch_withdrawn.sql`）。2026/10/13（檔名由 `W1_Supabase_建置步驟.md` 改為 `Supabase_建置步驟.md`）。2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
+> 最後更新：2026/10/22（開發與正式環境分開：現有專案當正式、新開專案當開發；第 1 節建議改成一致，新增「開發環境」一節的建置步驟；`008` 的專案網址說明改為依環境替換）。2026/10/15（新增 `010_decline_scope_no_master.sql`：師傅拒絕分兩種、改時段頁看派單條件 5、沒有師傅能接先通知管理者）。2026/10/14（新增 `009_redispatch_withdrawn.sql`）。2026/10/13（檔名由 `W1_Supabase_建置步驟.md` 改為 `Supabase_建置步驟.md`）。2026/10/13（W3 新增 `007_dispatch.sql` 派單資料層、`008_dispatch_cron.sql` 每 5 分鐘排程、Edge Function `dispatch`）。2026/10/11（新增 `006_booking_cutoff_19.sql`：隔天時段改為只開放到 19:00）。2026/10/11（W2 新增：`004`（僅舊資料庫需要）、`005_mock_payment.sql` 假金流、Edge Function `geocode`；權限設計改寫假金流的實作方式）。2026/10/07（新增 `003_service_areas_and_time_slots.sql`：台中服務區域設定表、上午／下午／晚上時段設定表、下單時段檢查）。2026/10/06（改用 `002_init_schema_v2.sql`；補上建立專案時的安全設定、整份一次執行的注意事項與檢查查詢）
 
 ## 1. 建立 Organization 與專案
 1. 到 https://supabase.com/dashboard 登入 → 建立 Organization（例如「水電預約」）
    - 一個 Organization 底下可以放多個 Project。免費方案 active 的免費 Project 上限為 2 個（算的是名下所有免費 Organization 的總數）
-   - 建議：先開一個給開發與 MVP 同學測試；封測接真實金流時再另開正式 Project，測試資料與真實個資分開
+   - 現有的專案（`wbyniwciaahfxkyfovfi`，Tokyo）是**正式環境**：同學測試與之後的封測都用它，不搬資料、不重建
+   - **開發環境**另開第二個專案（封測前、外來案主進場前完成），測試資料與真實個資分開；步驟見「開發環境」一節
 2. Organization 的 **Data privacy（Supabase Assistant Opt-in Level）**：選 **Schema Only**（或 Disabled）
    - 不選 Schema & Logs 以上：Logs 與資料可能含案主電話、地址等個資
    - 這是 organization-wide 設定，會套用到之後的正式 Project
@@ -167,6 +168,48 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 **師傅帳號：** 角色還是手動改（第 5 節）；管理者也可以填師傅設定，方便一個帳號同時測案主與師傅。
 
 ---
+
+## 開發環境（封測前拆分，外來案主進場前完成）
+
+目前 `dev` 與 `master` 只有 LIFF App 分開，LINE Login channel、官方帳號、Supabase 專案都共用：開發時下的單會進正式資料庫、推播用同一份額度，Edge Function 的 `LIFF_URL` 也只能設一個。封測有外來的真實案主，所以拆成兩套。**現有的全部當正式環境、完全不動；新建的當開發環境**（同學正在用現有專案，不用搬資料，正式環境的 cron、Secrets、LINE 設定都不用改）。對應《MVP 實作計劃》第二層「開發與正式環境分開」。
+
+| | 正式環境 | 開發環境 |
+|---|---|---|
+| Netlify | `master` → `https://water-and-electricity-demo.netlify.app` | `dev` 分支部署 → `https://dev--water-and-electricity-demo.netlify.app` |
+| LINE Login channel | `2011777498`（10/22 已 Publish） | 新建，**保持 Developing**，只有加進 Roles 的開發者與測試帳號能登入 |
+| LIFF | `2011777498-Au7FcuOy` | 新建在開發用 channel 底下（待填）；舊的 `2011777498-RK48dV05` 掛在正式 channel 下，拆完確認後刪除 |
+| 官方帳號（Messaging API） | 現有 | 新建開發用（免費輕用量），開發用 Login channel 連到它 |
+| Supabase | `wbyniwciaahfxkyfovfi`（Northeast Asia (Tokyo)） | 新建（待填；建立頁若沒有 Tokyo，選 Asia-Pacific，建好後記下實際區域） |
+| Edge Function Secrets | 各自一套，見下方 | 各自一套 |
+
+**建立步驟（開發環境）**
+1. **LINE**（都建在同一個 Provider 底下，同一個人在兩邊的 LINE userId 才一樣）
+   - 新建開發用官方帳號與 Messaging API channel，記下 Channel access token
+   - 新建開發用 LINE Login channel（不要 Publish），Roles 加入自己的測試 LINE 帳號；Linked LINE Official Account 選開發用官方帳號、Add friend option 設 On (Aggressive)
+   - 在開發用 Login channel 新建 LIFF：Scope `openid`、`profile`；Endpoint URL 填 `dev` 分支部署網址
+   - 自己和測試帳號加開發用官方帳號為好友（不然收不到開發環境的推播）
+2. **Supabase 新專案**：照第 1 節建立，Security 三項設定與正式相同（Enable Data API ✅、Automatically expose new tables ✅、Enable automatic RLS ✅）；Auth 照 `functions/line-login/README.md` 第 3 節
+3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012`
+   - `004`、`006` 已併入 `002`、`003`；`009`、`010` 已併入 `007`，不用跑
+   - `008` 貼上後，把專案網址換成開發專案的、`<CRON_SECRET>` 換成開發用的值再執行（repo 裡的檔案不要改）
+   - `012` 最後的一次性清理在新專案是 0 筆，正常
+4. **Edge Function**：`line-login`、`geocode`、`dispatch` 照各自 README 部署（`line-login`、`dispatch` 的 Verify JWT 關閉）。Secrets：
+
+   | Secret | 開發環境的值 |
+   |---|---|
+   | `LINE_LOGIN_CHANNEL_ID` | 開發用 LINE Login channel 的 Channel ID |
+   | `LINE_CHANNEL_ACCESS_TOKEN` | 開發用 Messaging API channel 的 token |
+   | `LIFF_URL` | 開發用 LIFF 的 `https://liff.line.me/…` |
+   | `CRON_SECRET` | 新產生的隨機字串，與開發用 `008` 的 Vault 相同 |
+   | `ALLOWED_ORIGINS` | `https://dev--water-and-electricity-demo.netlify.app` |
+   | `ORS_API_KEY`、`GOOGLE_MAPS_API_KEY` | 可沿用正式的（額度兩邊共用，量不大） |
+
+5. **Netlify**：`netlify.toml` 的 `[context.branch-deploy.environment]` 改成開發用的 `VITE_LIFF_ID`、`VITE_SUPABASE_URL`、`VITE_SUPABASE_PUBLISHABLE_KEY`（只影響 `dev` 站；之後合併到 `master` 會因為 `netlify.toml` 有變動觸發一次正式建置、扣 15 點）
+6. **驗證**：開發用 LIFF 登入 → 第 5 節把自己設成 admin → 填師傅設定、下一張單，收到開發用官方帳號的推播、按鈕開到 `dev` 站 → 後台 ORS 自我測試、排程壓力測試通過 → 確認正式環境沒有新的測試單
+
+**拆完之後的規則**
+- 新的 SQL 先在開發環境跑、測過，再到正式環境跑
+- 開發用專案 7 天沒有請求會自動暫停，開發空檔後先到 Dashboard 按 Restore
 
 ## 清除測試資料（同學測試、封測開始前）
 

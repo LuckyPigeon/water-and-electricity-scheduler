@@ -7,7 +7,7 @@
 --
 -- 使用方式（先部署 dispatch，並在 Edge Function Secrets 設好 CRON_SECRET）：
 --   1. Dashboard → Database → Extensions：開啟 pg_cron、pg_net（或直接跑下面兩行）
---   2. 專案網址已填好（wbyniwciaahfxkyfovfi，正式專案另開時要改）；
+--   2. 專案網址已填好的是正式環境（wbyniwciaahfxkyfovfi）；在開發環境執行時，貼上後換成開發專案的網址（repo 裡不要改）；
 --      <CRON_SECRET> 換成與 Edge Function Secrets 相同的字串
 --   3. SQL Editor 貼上整份 → Run（可重複執行：會先刪掉同名排程再建立）
 --
