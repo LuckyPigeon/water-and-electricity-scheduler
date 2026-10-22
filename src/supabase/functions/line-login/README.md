@@ -78,4 +78,5 @@ Supabase Dashboard → **Edge Functions** → **Secrets** → 新增：
 | 瀏覽器 console 出現 CORS 錯誤 | `ALLOWED_ORIGINS` 跟 Netlify 網址不一致 | 檢查 https、網址拼字、結尾不要 `/` |
 | `create_user_failed` | Auth 設定擋住，或 Email provider 被關閉 | 步驟 3 |
 | `verifyOtp 失敗` | token_hash 已用過或過期（預設約 1 小時） | 重新整理頁面再跑一次 |
+| 認證頁 `400 Bad Request — This channel is now developing status. User need to have developer role.` | LINE Login channel 還沒 Publish，只有開發者角色的人能登入 | LINE Developers Console → LINE Login channel → **Publish**（見《Supabase 建置步驟》「LIFF 前端」） |
 | `讀取 users 失敗` | 002 SQL 沒完整執行（RLS／GRANT 不完整） | 依《W1 Supabase 建置步驟》檢查 9 張表、7 個 enum |

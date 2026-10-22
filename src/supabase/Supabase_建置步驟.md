@@ -101,6 +101,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 - LIFF App 建在 **LINE Login channel** 底下（不是 Messaging API channel）；兩個 channel 放在同一個 Provider，`line_user_id` 才會一致，推播時用得到
 - Scope：`openid`、`profile`（`openid` 才拿得到 ID token；不需要 `chat_message.write`）
 - Add friend option 建議設 On (Aggressive)，沒加官方帳號好友就收不到推播
+- **給別人用之前，LINE Login channel 一定要 Publish**：新建的 channel 是 Developing 狀態，只有在 LINE Developers 有角色的人（自己、加進 Roles 的測試者）能登入；其他人打開 LIFF 會停在認證頁，顯示 `400 Bad Request — This channel is now developing status. User need to have developer role.`。LINE Developers Console → Provider → LINE Login channel → channel 名稱旁的 **Developing** → **Publish**。同一個 channel 底下的 LIFF（正式與開發用）一起生效，不用重新部署。10/22 同學測試第一次登入時遇到，已發佈
 - 前端部署在 Netlify（需 Make public），Endpoint URL 填 Netlify 網址；前端環境變數 `VITE_LIFF_ID` 要填 LIFF ID（不是 Channel ID），設定在 `netlify.toml`（W1 的測試頁 `liff-web/` 已刪除）
 - 一律用 `https://liff.line.me/{LIFF ID}` 開啟；直接開 Netlify 網址會走外部瀏覽器登入流程，容易因網址不符失敗。Flex Message 按鈕與圖文選單也放 LIFF URL
 - W2 改 React 後，同一個 Netlify 專案連 GitHub 自動部署，網址不變，Endpoint URL 不用改
