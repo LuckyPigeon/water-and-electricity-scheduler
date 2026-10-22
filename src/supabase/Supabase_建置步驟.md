@@ -179,7 +179,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 | LINE Login channel | `2011777498`（10/22 已 Publish） | `2012154959`，**保持 Developing**，只有加進 Roles 的開發者與測試帳號能登入 |
 | LIFF | `2011777498-Au7FcuOy` | `2012154959-3KivETBo`（開發用 channel `2012154959` 底下）；舊的開發用 LIFF `2011777498-RK48dV05`（掛在正式 channel 下）已於 10/23 刪除 |
 | 官方帳號（Messaging API） | 現有 | 新建開發用（免費輕用量），開發用 Login channel 連到它 |
-| Supabase | `wbyniwciaahfxkyfovfi`（Northeast Asia (Tokyo)） | `tsfrihtqvioaiyeyxulz`（建立時選 Asia-Pacific；實際區域待填） |
+| Supabase | `wbyniwciaahfxkyfovfi`（Northeast Asia (Tokyo)） | `tsfrihtqvioaiyeyxulz`（Northeast Asia (Tokyo)，與正式相同；建立頁的區域選單只有大區時，在進階設定可指定 Tokyo） |
 | Edge Function Secrets | 各自一套，見下方 | 各自一套 |
 
 **建立步驟（開發環境）**
