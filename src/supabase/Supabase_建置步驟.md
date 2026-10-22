@@ -176,10 +176,10 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 | | 正式環境 | 開發環境 |
 |---|---|---|
 | Netlify | `master` → `https://water-and-electricity-demo.netlify.app` | `dev` 分支部署 → `https://dev--water-and-electricity-demo.netlify.app` |
-| LINE Login channel | `2011777498`（10/22 已 Publish） | 新建，**保持 Developing**，只有加進 Roles 的開發者與測試帳號能登入 |
-| LIFF | `2011777498-Au7FcuOy` | 新建在開發用 channel 底下（待填）；舊的 `2011777498-RK48dV05` 掛在正式 channel 下，拆完確認後刪除 |
+| LINE Login channel | `2011777498`（10/22 已 Publish） | `2012154959`，**保持 Developing**，只有加進 Roles 的開發者與測試帳號能登入 |
+| LIFF | `2011777498-Au7FcuOy` | `2012154959-3KivETBo`（開發用 channel `2012154959` 底下）；舊的開發用 LIFF `2011777498-RK48dV05` 掛在正式 channel 下，拆完確認後刪除 |
 | 官方帳號（Messaging API） | 現有 | 新建開發用（免費輕用量），開發用 Login channel 連到它 |
-| Supabase | `wbyniwciaahfxkyfovfi`（Northeast Asia (Tokyo)） | 新建（待填；建立頁若沒有 Tokyo，選 Asia-Pacific，建好後記下實際區域） |
+| Supabase | `wbyniwciaahfxkyfovfi`（Northeast Asia (Tokyo)） | `tsfrihtqvioaiyeyxulz`（建立時選 Asia-Pacific；實際區域待填） |
 | Edge Function Secrets | 各自一套，見下方 | 各自一套 |
 
 **建立步驟（開發環境）**
@@ -213,7 +213,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 
 ## 清除測試資料（同學測試、封測開始前）
 
-`dev` 站和正式站共用同一個 Supabase 專案，開發時下的單會混進測試資料。開始給同學（或封測案主）用之前，照 `tools/clear_test_data.sql` 清掉：
+開發與正式拆成兩個 Supabase 專案後，開發時下的單只會進開發專案；正式專案裡同學測試留下的資料，在封測案主進場前照 `tools/clear_test_data.sql` 清掉（開發專案需要時也可以照同樣步驟清）。**執行前先確認 SQL Editor 上方選的是哪一個專案**：
 
 1. SQL Editor 只貼「步驟 1」→ Run，看會刪幾筆（訂單、派單、試排、金流、排程、私人行程）
 2. 確認後只貼「步驟 2」→ Run，最後顯示的筆數都應該是 0

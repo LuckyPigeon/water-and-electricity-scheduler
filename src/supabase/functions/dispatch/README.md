@@ -29,7 +29,7 @@
    |---|---|
    | `LINE_CHANNEL_ACCESS_TOKEN` | LINE Developers → **Messaging API channel** → Messaging API 分頁 → Channel access token（long-lived）→ Issue |
    | `ORS_API_KEY` | OpenRouteService Dashboard 的 key（與 W1 spike 相同） |
-   | `LIFF_URL` | `https://liff.line.me/2011777498-RK48dV05`（開發用 LIFF；給同學測試、合併 master 時改成正式 LIFF `https://liff.line.me/2011777498-Au7FcuOy`） |
+   | `LIFF_URL` | 兩套環境各設各的：正式專案 `https://liff.line.me/2011777498-Au7FcuOy`；開發專案 `https://liff.line.me/2012154959-3KivETBo`（見 `Supabase_建置步驟.md`「開發環境」） |
    | `CRON_SECRET` | 自己產生的隨機字串（例：密碼管理器產生 32 碼），`008` 要填同一個 |
    | `ORS_TRAVEL_MODE` | 先不設（預設 `speed_factor`）；跑完自我測試再依結果決定 |
 
@@ -55,7 +55,7 @@
 
 ## W4 測試步驟（對照 User Stories E1、E4、E6、E16）
 
-準備：管理者帳號（同時是師傅）＋第二個師傅帳號，同 W3。開發用 LIFF：`https://liff.line.me/2011777498-RK48dV05`。
+準備：管理者帳號（同時是師傅）＋第二個師傅帳號，同 W3。開發用 LIFF：`https://liff.line.me/2012154959-3KivETBo`（開發環境）。
 
 **A. 當天就能測完的部分（管理者帳號當師傅）**
 

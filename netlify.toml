@@ -19,10 +19,13 @@
   VITE_SUPABASE_URL = "https://wbyniwciaahfxkyfovfi.supabase.co"
   VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_P-bHwJRdL08BzzIrLzWHlw_dgdBFOBI"
 
-# 分支部署（目前只開放 dev）改用開發用 LIFF App（Endpoint = dev 網址），其他設定沿用上面
+# 分支部署（目前只開放 dev）改接開發環境：開發用 LINE Login channel 底下的 LIFF（Endpoint = dev 網址）
+# 與開發用 Supabase 專案；NODE_VERSION 沿用上面。見 src/supabase/Supabase_建置步驟.md「開發環境」
 # 注意：Netlify 把「dev」當保留字（[context.dev] 是本機 Netlify Dev 用的），所以用 branch-deploy
 [context.branch-deploy.environment]
-  VITE_LIFF_ID = "2011777498-RK48dV05"
+  VITE_LIFF_ID = "2012154959-3KivETBo"
+  VITE_SUPABASE_URL = "https://tsfrihtqvioaiyeyxulz.supabase.co"
+  VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Rx9Y1orNsDTkNUR_En65TQ_rvI9RSG1"
 
 # SPA：任何路徑都回 index.html，交給 React Router
 # （LIFF 深層連結 https://liff.line.me/{LIFF_ID}/order/new 會打到 /order/new）

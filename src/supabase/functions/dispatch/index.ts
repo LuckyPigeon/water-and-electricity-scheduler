@@ -40,8 +40,8 @@
 // 需要的 Secrets（Dashboard → Edge Functions → Secrets）：
 //   LINE_CHANNEL_ACCESS_TOKEN  Messaging API channel 的 Channel access token（長期）
 //   ORS_API_KEY                OpenRouteService API key
-//   LIFF_URL                   推播按鈕開啟的 LIFF 網址，例：https://liff.line.me/2011777498-RK48dV05
-//                              （開發期用 dev 的 LIFF；同學測試時改成正式 LIFF）
+//   LIFF_URL                   推播按鈕開啟的 LIFF 網址（https://liff.line.me/{LIFF_ID}）
+//                              正式、開發兩個 Supabase 專案各設自己環境的 LIFF
 //   CRON_SECRET                與 008 的 Vault 密鑰相同的隨機字串
 //   ORS_TRAVEL_MODE            選填：speed_factor（預設）或 matrix，依 ors_selftest 結果設定
 //   ALLOWED_ORIGINS            與其他函式共用

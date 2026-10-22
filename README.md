@@ -63,10 +63,10 @@
 - **為什麼這樣分：** Netlify 免費方案每月 300 點，每次正式部署扣 15 點，約 20 次；點數用完整個網站會被暫停、也不能再部署。分支部署不扣點數，所以開發都在 `dev`。計費週期每月 5 日～下月 4 日。
 - `dev` 是長期分支，合併進 `master` 後**不要刪除**（GitHub PR 合併後不要按 Delete branch），繼續在 `dev` 開發。
 - 若直接改了 `master`（緊急修正），之後要把 `master` 合併回 `dev`。
-- **目前 `dev` 與 `master` 共用同一個 LINE Login channel、官方帳號與 Supabase 專案**，只有 LIFF App 分開：開發時下的單會進正式資料庫、推播用同一份額度，推播按鈕依 Edge Function 的 `LIFF_URL` 開到同一個站。封測前會拆成開發與正式兩套環境（《MVP 實作計劃》第二層「開發與正式環境分開」），外來案主進場前完成。
+- **`dev` 與 `master` 是兩套獨立環境**（2026/10/22 拆分，《MVP 實作計劃》第二層「開發與正式環境分開」）：各自的 LINE Login channel、官方帳號、LIFF App、Supabase 專案與 Edge Function Secrets。開發時下的單只進開發資料庫、推播走開發用官方帳號的額度、按鈕開到 dev 站。對照表見 `src/supabase/Supabase_建置步驟.md`「開發環境」。新的 SQL 先在開發環境跑、測過再到正式環境跑。
 - 只改文件、沒動 `src/liff-app` 或 `netlify.toml` 的推送，`netlify.toml` 的 `ignore` 規則會略過建置。
 
-**設定狀態（2026/10/12）：** Netlify 已開啟 `dev` 分支部署；`netlify.toml` 的 `[context.branch-deploy.environment]` 讓分支部署改用開發用 LIFF（`2011777498-RK48dV05`，Endpoint 為 dev 網址；Netlify 把 `dev` 當保留字，所以不能寫 `[context.dev]`）；Supabase `ALLOWED_ORIGINS` 已加入 dev 網址。開發時用 `https://liff.line.me/2011777498-RK48dV05` 在 LINE 開啟。
+**設定狀態（2026/10/22）：** Netlify 已開啟 `dev` 分支部署；`netlify.toml` 的 `[context.branch-deploy.environment]` 讓分支部署改接開發環境：開發用 LIFF `2012154959-3KivETBo`（Endpoint 為 dev 網址）與開發用 Supabase `tsfrihtqvioaiyeyxulz`（Netlify 把 `dev` 當保留字，所以不能寫 `[context.dev]`）。開發用 LINE Login channel 保持 Developing，只有加進 Roles 的帳號能登入。開發時用 `https://liff.line.me/2012154959-3KivETBo` 在 LINE 開啟。
 
 ## 專案結構
 
