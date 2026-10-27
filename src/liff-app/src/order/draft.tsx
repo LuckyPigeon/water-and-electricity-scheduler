@@ -49,6 +49,7 @@ export interface OrderDraft {
   property: PropertyInfo;
   media: DraftMedia[];
   slot?: DraftSlot;
+  slotNote?: string; // 時段備註（選填，只供師傅參考，不納入排程）
   orderId?: string; // 訂單已建立但預授權還沒成功時記住，重試不會重複建單
 }
 

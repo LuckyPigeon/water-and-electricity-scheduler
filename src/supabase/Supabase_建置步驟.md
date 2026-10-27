@@ -142,6 +142,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `010_decline_scope_no_master.sql` | 只有 10/15 前跑過 007 的資料庫要補跑（在 009 之後）；**要跟新版 Edge Function `dispatch` 與前端一起上** | `dispatch_offers` 加 `slot_start`、`decline_scope`（拒絕原因：這個時段不行／不接這張單）；`orders` 加 `no_master_until`；`dispatch_settings` 加 `no_master_grace_min`（預設 720 分）。新函式 `offer_blocks`、`slot_has_master`、`reschedule_options`、`mark_needs_reschedule`、`no_master_recheck`；`slot_availability` 多一個參數 `p_order_id`（改時段頁用），`offer_release` 多 `p_scope`，`dispatch_cutoff_sweep`、`auto_cancel_unanswered` 回傳欄位改了（舊版先刪再建）。舊的拒絕紀錄都當作「不接這張單」 |
 | `011_route_and_finish.sql` | 跑過 007（舊資料庫含 009、010）之後執行；**要跟新版 Edge Function `dispatch` 與前端一起上**（W4） | 前一晚排程與完工、取消。`orders` 加 `eta`（預計抵達時間）、`scheduled_at`、`eta_notified_at`、`route_failed_at`／`route_failed_note`、`cancel_fee`、`cancelled_by`；`daily_routes` 加 `depart_at`、`failed_order_ids`、`notified_at`；`dispatch_settings` 加 `cancel_free_until`（21:00）、`cancel_fee`（300）、`platform_fee`（0）。新函式 `route_payload`、`route_targets`、`route_masters`、`route_save`、`route_mark_notified`、`order_start`、`order_complete`、`cancel_quote`、`my_cancel_quote`、`order_cancel_by_customer`、`mock_capture`、`mock_charge`、`admin_cancel_list`、`admin_mark_cancel`；改 `offer_state`（過了 21:00 截止不能再接隔天的單）、`customer_withdraw`（記 `cancel_fee`、`cancelled_by`）。不用重跑 008：排程由原本的 tick 執行 |
 | `012_no_master_cancel.sql` | 跑過 011 之後、**新版 Edge Function `dispatch` 部署後緊接著**執行（順序見 `functions/dispatch/README.md`「W4 部署」） | 「沒有師傅能接」改為立即取消（10/19 決定，取代 010 的平台協助安排 12 小時）。改 `mark_needs_reschedule`：改時段也沒有師傅能接 → 直接取消、解除預授權（`cancel_reason`：沒有師傅能接（系統自動取消））；刪除 `no_master_recheck`；`auto_cancel_unanswered` 拿掉 `no_master_until` 分支（回傳欄位改了，先刪再建）；檔案最後的一次性清理：部署當下還在平台協助中的訂單一併取消、解除預授權、撤回派單（不留函式；查詢結果列出取消了哪些單，重跑為 0 筆；案主不會自動收到推播）。`dispatch_settings.no_master_grace_min`、`orders.no_master_until` 欄位保留不用 |
+| `013_slot_note_and_notes.sql` | 跑過 012 之後；**先在開發環境**跑，與新版 Edge Function `dispatch`、前端一起上（前端送出時段備註前要先跑本檔） | 第二層：時段備註 `orders.slot_note`（限 50 字）、補充資訊加 `customer_note_at`（觸發器自動記下修改時間）、`customer_note`／`master_note` 限 100 字（舊資料不檢查）；`route_payload` 多帶時段備註與前一晚 21:00 前填的補充資訊（附在明日路線推播）、`route_save` 推播多帶 `has_slot_note`（預計抵達推播加一句備註僅供參考）。可重複執行 |
 
 **W4 檢查：**
 ```sql
@@ -189,7 +190,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
    - 在開發用 Login channel 新建 LIFF：Scope `openid`、`profile`；Endpoint URL 填 `dev` 分支部署網址
    - 自己和測試帳號加開發用官方帳號為好友（不然收不到開發環境的推播）
 2. **Supabase 新專案**：照第 1 節建立，Security 三項設定與正式相同（Enable Data API ✅、Automatically expose new tables ✅、Enable automatic RLS ✅）；Auth 照 `functions/line-login/README.md` 第 3 節
-3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012`
+3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013`
    - `004`、`006` 已併入 `002`、`003`；`009`、`010` 已併入 `007`，不用跑
    - `008` 貼上後，把專案網址換成開發專案的、`<CRON_SECRET>` 換成開發用的值再執行（repo 裡的檔案不要改）
    - `012` 最後的一次性清理在新專案是 0 筆，正常

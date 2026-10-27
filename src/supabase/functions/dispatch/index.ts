@@ -278,7 +278,8 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
   if ( !Number.isFinite( duration ) || duration < 10 || duration > 600 ) {
     throw new HttpError( 400, 'bad_duration', '施工時間要在 10～600 分鐘之間' );
   }
-  const note = typeof body.note === 'string' ? body.note.slice( 0, 500 ) : null;
+  // 補充說明（可寫要問案主的問題）限 100 字，隨「已接單」推播送出；接單後不能修改
+  const note = typeof body.note === 'string' ? body.note.trim().slice( 0, 100 ) || null : null;
 
   const state = await rpc<string>( 'offer_state', { p_order_id: orderId, p_master: user.id });
   if ( state !== 'ok' ) {
@@ -327,7 +328,7 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
     }
     await record( 'accepted' );
     if ( r.customer_line_user_id ) {
-      await push( r.customer_line_user_id, [{ type: 'text', text: acceptedText( payload.order )}]);
+      await push( r.customer_line_user_id, [ acceptedMessage( orderId, payload.order, note )]);
     }
     return { outcome: 'accepted', tentative: trial.tentative };
   }
@@ -438,7 +439,7 @@ async function cancelOrder( user: Me, orderId: string, body: Record<string, unkn
 interface RouteSaveResult {
   stops: number;
   notify: { order_id: string; eta: string; slot_start: string; slot_end: string; changed: boolean;
-    customer_line_user_id: string }[];
+    has_slot_note?: boolean; customer_line_user_id: string }[];
   failed: { order_id: string; note: string; slot_start: string; slot_end: string; address: string; category: string }[];
   admin_line_user_ids: string[];
 }
@@ -480,7 +481,9 @@ async function scheduleMaster( masterId: string, date: string ) {
   }
   // 案主：抵達時間是新的或有變才推
   for ( const n of saved.notify ) {
-    await push( n.customer_line_user_id, [ etaFlex( n.order_id, n.eta, n.slot_start, n.slot_end, n.changed )]);
+    await push( n.customer_line_user_id, [
+      etaFlex( n.order_id, n.eta, n.slot_start, n.slot_end, n.changed, n.has_slot_note ),
+    ]);
   }
   // 管理者：排不進的單
   if ( saved.failed.length ) {
@@ -590,6 +593,8 @@ interface RouteOrder {
   slot_end: string;
   category?: string;
   district?: string;
+  slot_note?: string | null;
+  customer_note?: string | null; // 前一晚 21:00 前填的補充資訊（附在明日路線推播）
 }
 interface PersonalJob {
   id: number;
@@ -1040,6 +1045,19 @@ function acceptedText( o: TrialOrder ) {
     '預約日前一晚 21:00 前取消免費；之後取消會收取 $300 出車費。';
 }
 
+// 已接單（C-06）；師傅有補充說明（例如要問的問題）時一起送出，請案主在前一晚 21:00 前用補充資訊回覆（C-11、M-04）
+function acceptedMessage( orderId: string, o: TrialOrder, note: string | null ): LineMessage {
+  if ( !note ) {
+    return { type: 'text', text: acceptedText( o )};
+  }
+  return simpleFlex( `已有師傅接下您的預約：${slotText( o.slot_start, o.slot_end )}`, [
+    { text: '已有師傅接單', bold: true },
+    { text: acceptedText( o )},
+    { text: `師傅的補充說明：${note}` },
+    { text: '師傅有問題要問您時，請在預約日前一晚 21:00 前到預約內容頁的「補充資訊」回覆，師傅會在明日路線一起看到。' },
+  ], { label: '查看預約、回覆師傅', path: `/orders/${orderId}`, primary: true });
+}
+
 // 「明天 10/17（六）」：今天、明天加上口語說法
 function dayText( iso: string ) {
   const p = taipeiParts( iso );
@@ -1084,7 +1102,8 @@ function simpleFlex( altText: string, lines: { text: string; bold?: boolean; sma
 }
 
 // 推播案主預計抵達時間（C-07）：「預計」很重要，時間一定在時段內
-function etaFlex( orderId: string, eta: string, start: string, end: string, changed: boolean ): LineMessage {
+function etaFlex( orderId: string, eta: string, start: string, end: string, changed: boolean,
+  hasSlotNote = false ): LineMessage {
   const e = taipeiParts( eta );
   const s = taipeiParts( start );
   const en = taipeiParts( end );
@@ -1094,6 +1113,8 @@ function etaFlex( orderId: string, eta: string, start: string, end: string, chan
     { text: changed ? '抵達時間更新' : '明日抵達時間', bold: true },
     { text: `${head}${guard}。` },
     { text: '實際時間可能因前一站施工或路況前後調整，但一定在您選的時段內。' },
+    // 時段備註只供參考（C-07）：不寫「師傅已看到」，避免聽起來像師傅答應了
+    ...( hasSlotNote ? [{ text: '您的備註已提供給師傅參考，抵達時間仍以時段為準。' }] : []),
     { text: '預約日前一晚 21:00 後取消會收取 $300 出車費。', small: true },
   ], { label: '查看預約', path: `/orders/${orderId}` });
 }
@@ -1108,6 +1129,10 @@ function routeFlex( date: string, stops: Record<string, unknown>[], byId: Map<st
       const o = byId.get( st.order_id as string );
       n += 1;
       lines.push({ text: `${n}. ${taipeiParts( st.eta as string ).t}　${o?.category ?? ''}｜${o?.district ?? ''}` });
+      // 案主前一晚 21:00 前填的補充資訊（C-11）：只附最新一則
+      if ( o?.customer_note ) {
+        lines.push({ text: `　案主補充：${o.customer_note}`, small: true });
+      }
     } else {
       lines.push({ text: `${taipeiParts( st.start as string ).t}–${taipeiParts( st.end as string ).t}　私人行程`, small: true });
     }

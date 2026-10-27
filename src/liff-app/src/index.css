@@ -192,3 +192,23 @@ textarea.input { resize: vertical; }
 .status-tag.s-in_progress { background: #e8f0fe; color: #1a4fb4; }
 .status-tag.s-completed { background: #f3f4f6; color: var(--muted); }
 .notice.warn-box { background: #fdecec; color: #8b1c1c; }
+
+/* ---------- 第二層：說明與提示 ---------- */
+.info-tip { display: inline; }
+.info-tip-btn {
+  border: 0; background: none; color: #1e3a5f; font-size: 1rem; line-height: 1;
+  padding: 2px 6px; margin-left: 2px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.info-tip-pop {
+  display: block; margin: 6px 0 2px; background: #eef6ff; color: #1e3a5f; border: 1px solid #c9ddf5;
+  border-radius: 8px; padding: 8px 10px; text-align: left; font-weight: normal;
+}
+.tip-line { display: block; margin-bottom: 4px; }
+.tip-line:last-child { margin-bottom: 0; }
+.slot-note-warn { background: #fff7e0; color: #8a5a00; border-radius: 6px; padding: 4px 8px; margin: 4px 0; }
+.preauth-title { font-weight: 600; margin-bottom: 4px; }
+.whatis { margin-top: 8px; }
+.whatis summary, .faq summary { color: #1e3a5f; cursor: pointer; }
+.whatis p { margin: 6px 0 0; }
+.faq details { border-top: 1px solid var(--line); padding: 10px 0; }
+.faq details p { margin: 6px 0 0; }

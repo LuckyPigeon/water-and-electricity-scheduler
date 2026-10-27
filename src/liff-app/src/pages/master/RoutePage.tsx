@@ -6,8 +6,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
+import InfoTip from '../../components/InfoTip';
 import { dateLabel, dayRange, hhmm, propertyText, shortTime, slotText, taipeiDate, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
+import { ROUTE_SLOT_NOTE_TIP } from '../../lib/notes';
 import { useCategories } from '../../lib/refData';
 import {
   COMPLETE_TEXT, completeWork, navUrl, ROUTE_COLS, START_TEXT, startWork,
@@ -26,6 +28,7 @@ interface Order {
   media_paths: string[];
   customer_note: string | null;
   master_note: string | null;
+  slot_note: string | null;
   slot_start: string;
   slot_end: string;
   estimated_duration: number | null;
@@ -39,7 +42,7 @@ interface Order {
 }
 
 const ORDER_COLS = 'id, category, district, address, lat, lng, property_info, media_paths, customer_note, master_note, ' +
-  'slot_start, slot_end, estimated_duration, default_duration, status, eta, started_at, completed_at, route_failed_at, ' +
+  'slot_note, slot_start, slot_end, estimated_duration, default_duration, status, eta, started_at, completed_at, route_failed_at, ' +
   'master_cancelled_at';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -204,10 +207,18 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
           { seq != null && `${seq}. ` }
           { eta ? `預計 ${hhmm( eta )} 抵達` : slotText( o.slot_start, o.slot_end )}
         </strong>
-        <span className={ `status-tag s-${o.status}` }>
+        <span className={ `status-tag s-${o.status}` } style={{ flexShrink: 0 }}>
           { cancelled ? '案主已取消' : o.status === 'completed' ? '已完工' : o.status === 'in_progress' ? '施工中' : '待施工' }
         </span>
       </div>
+      { o.slot_note && !cancelled && (
+        <div className="slot-note-warn small">
+          ⚠ 案主備註：{ o.slot_note }
+          <InfoTip label="備註時間怎麼安排">
+            { ROUTE_SLOT_NOTE_TIP.map(( t ) => <span key={ t } className="tip-line">{ t }</span> )}
+          </InfoTip>
+        </div>
+      )}
       <div className="small muted">
         {[
           catName( o.category ),

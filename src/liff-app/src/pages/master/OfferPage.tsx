@@ -6,11 +6,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
+import InfoTip from '../../components/InfoTip';
 import {
   acceptOffer, declineOffer, OUTCOME_TEXT, reportUnable, type DeclineScope, type RespondOutcome, type RespondResult,
 } from '../../lib/dispatch';
 import { hhmm, propertyText, shortTime, slotText, taipeiParts, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
+import { MASTER_NOTE_MAX, OFFER_SLOT_NOTE_TIP } from '../../lib/notes';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
 
@@ -26,6 +28,8 @@ interface Order {
   media_paths: string[];
   slot_start: string;
   slot_end: string;
+  slot_note: string | null;
+  customer_note: string | null;
   default_duration: number | null;
   estimated_duration: number | null;
   master_note: string | null;
@@ -62,6 +66,7 @@ export default function OfferPage() {
       const [ o, s, d ] = await Promise.all([
         supabase.from( 'orders' ).select(
           'id, category, description, district, address, lat, lng, property_info, media_paths, slot_start, slot_end, ' +
+          'slot_note, customer_note, ' +
           'default_duration, estimated_duration, master_note, status, assigned_master_id, master_cancelled_at, master_cancel_reason, ' +
           'eta',
         ).eq( 'id', id! ).maybeSingle(),
@@ -197,11 +202,23 @@ export default function OfferPage() {
         <Row label="項目" value={ catName } />
         { order.description && <Row label="問題描述" value={ order.description } /> }
         <Row label="時段" value={ slotText( order.slot_start, order.slot_end )} strong />
+        { order.slot_note && (
+          <div className="summary-row">
+            <span className="muted">時段備註</span>
+            <span>
+              { order.slot_note }
+              <InfoTip label="時段備註怎麼安排">
+                { OFFER_SLOT_NOTE_TIP.map(( t ) => <span key={ t } className="tip-line">{ t }</span> )}
+              </InfoTip>
+            </span>
+          </div>
+        )}
         <Row label={ mine ? '地址' : '行政區' } value={ mine ? order.address : `${order.district}（接單後顯示完整地址）` } />
         <Row label="房屋" value={ propertyText( order.property_info )} />
         { mine && order.eta && <Row label="預計抵達" value={ hhmm( order.eta )} strong /> }
         { mine && <Row label="施工時間" value={ `${order.estimated_duration ?? def} 分鐘` } /> }
         { mine && order.master_note && <Row label="我的說明" value={ order.master_note } /> }
+        { mine && order.customer_note && <Row label="案主補充" value={ order.customer_note } /> }
       </section>
 
       { mine && (
@@ -255,9 +272,14 @@ export default function OfferPage() {
             </div>
           </section>
           <section className="field">
-            <label>補充說明（選填）</label>
-            <textarea className="input" rows={ 2 } value={ note } placeholder="例：可能要換整組龍頭，請準備好型號照片"
+            <label>補充說明（選填，會傳給案主）</label>
+            <textarea className="input" rows={ 2 } maxLength={ MASTER_NOTE_MAX } value={ note }
+              placeholder="例：請問熱水器型號？附近有沒有車位？"
               onChange={( e ) => setNote( e.target.value )} />
+            <p className="muted small" style={{ margin: '4px 0 0' }}>
+              有問題要問案主可以寫在這裡，會隨「已接單」通知送給案主，案主可在前一晚 21:00 前用補充資訊回覆（只有一輪）。
+              接單後不能修改，限 { MASTER_NOTE_MAX } 字。
+            </p>
           </section>
         </>
       )}

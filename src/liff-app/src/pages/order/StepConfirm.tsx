@@ -5,7 +5,8 @@ import { Navigate, useNavigate } from 'react-router';
 import StepHeader from '../../components/StepHeader';
 import { formatSlot } from '../../lib/booking';
 import { kickDispatch } from '../../lib/dispatch';
-import { authorize, IS_MOCK, PLATFORM_FEE, PREAUTH_AMOUNT } from '../../lib/payment';
+import { PreauthFaq, PreauthSummary } from '../../components/PreauthInfo';
+import { authorize, PLATFORM_FEE, PREAUTH_AMOUNT } from '../../lib/payment';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
 import { useDraft } from '../../order/draft';
@@ -71,6 +72,7 @@ export default function StepConfirm() {
             media_paths: draft.media.map(( m ) => m.path ),
             slot_start: slot!.start,
             slot_end: slot!.end,
+            slot_note: draft.slotNote?.trim() || null,
           })
           .select( 'id' )
           .single();
@@ -109,6 +111,7 @@ export default function StepConfirm() {
         <Row label="房屋" value={ propertyText } />
         <Row label="照片／影片" value={[ photos && `照片 ${photos} 張`, videos && `影片 ${videos} 支` ].filter( Boolean ).join( '、' )} />
         <Row label="預約時段" value={ formatSlot( slot )} strong />
+        { draft.slotNote && <Row label="時段備註" value={ `${draft.slotNote}（僅供師傅參考）` } /> }
         { /* 訂單已建立（只差預授權）時不能再改內容，避免改了卻沒寫進訂單 */ }
         { !draft.orderId && (
           <button type="button" className="link-btn" onClick={() => navigate( '/order/new' )}>
@@ -119,13 +122,7 @@ export default function StepConfirm() {
 
       <section className="field">
         <label>付款與規則</label>
-        <div className="preauth">
-          <div className="preauth-amount">預授權 ${ PREAUTH_AMOUNT }</div>
-          <div className="small">
-            只是暫時鎖定信用卡額度，<strong>正常完工不會扣款</strong>，完工後立即取消（額度釋放時間依發卡銀行而定）。
-            { IS_MOCK && <span className="mock-tag">測試期間為模擬，不會真的鎖定或扣款</span> }
-          </div>
-        </div>
+        <PreauthSummary />
 
         <ul className="rules">
           <li>
@@ -140,6 +137,10 @@ export default function StepConfirm() {
             出車費（不論原因，因為師傅已經出車）。
           </li>
           <li>
+            <strong>到場估價不施工：</strong>師傅到場報價後您決定不施工，不收 ${ PREAUTH_AMOUNT }；出車費由師傅現場向您收取（金額由師傅決定），{ '' }
+            另收平台費 ${ PLATFORM_FEE }{ PLATFORM_FEE === 0 && '（測試期間免收）' }。
+          </li>
+          <li>
             <strong>師傅無法前往：</strong>我們會通知您選擇撤單或改期，不收任何費用；若在預約時段開始前未回覆，視同撤單，預授權立即解除。
           </li>
           <li>
@@ -149,6 +150,9 @@ export default function StepConfirm() {
           <li>
             <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${ PLATFORM_FEE }
             { PLATFORM_FEE === 0 && '（測試期間免收）' }。
+          </li>
+          <li>
+            <strong>晚上與假日：</strong>部分師傅晚上或假日會加收費用，實際以師傅報價為準。
           </li>
           <li>
             <strong>照片／影片：</strong>只用於這筆服務（師傅評估、雙方證明、處理糾紛），平台不公開、不用於行銷或 AI
@@ -167,9 +171,11 @@ export default function StepConfirm() {
 
       { error && <p className="field-error">{ error }</p> }
 
+      <PreauthFaq />
+
       <footer className="footer-bar">
         <button type="button" className="btn primary block" onClick={ submit } disabled={ !agreed || submitting }>
-          { submitting ? '送出中…' : agreed ? `同意並預授權 $${PREAUTH_AMOUNT}，送出預約` : '請先勾選同意規則' }
+          { submitting ? '送出中…' : agreed ? `同意規則，送出預約（暫時保留 $${PREAUTH_AMOUNT}）` : '請先勾選同意規則' }
         </button>
       </footer>
     </div>

@@ -1,9 +1,12 @@
 // 預約完成頁／預約內容：/orders/:id
 // 已排程後顯示預計抵達時間（C-07）、完工後顯示預授權已解除（C-09）、可取消（C-08）
+// 補充資訊（C-11）：給師傅的現場資訊、回覆師傅的問題；頁面下方有 $300 的常見問題（C-05）
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { PreauthFaq } from '../components/PreauthInfo';
 import { liff } from '../lib/auth';
 import { hhmm, slotText } from '../lib/format';
+import { CUSTOMER_NOTE_MAX } from '../lib/notes';
 import { supabase } from '../lib/supabase';
 
 interface OrderRow {
@@ -18,6 +21,9 @@ interface OrderRow {
   cancel_reason: string | null;
   eta: string | null;
   cancel_fee: number | null;
+  slot_note: string | null;
+  master_note: string | null;
+  customer_note: string | null;
 }
 
 const STATUS_TITLE: Record<string, string> = {
@@ -61,7 +67,7 @@ export default function OrderDone() {
     supabase
       .from( 'orders' )
       // 欄位清單寫成同一個字串，supabase-js 才推得出型別
-      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee' )
+      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee, slot_note, master_note, customer_note' )
       .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
@@ -139,6 +145,12 @@ export default function OrderDone() {
           <span className="muted">預約時段</span>
           <span className="strong">{ slotText( order.slot_start, order.slot_end )}</span>
         </div>
+        { order.slot_note && (
+          <div className="summary-row">
+            <span className="muted">時段備註</span>
+            <span>{ order.slot_note }<span className="muted small">（僅供師傅參考，抵達仍以時段為準）</span></span>
+          </div>
+        )}
         <div className="summary-row">
           <span className="muted">地址</span>
           <span>{ order.address }</span>
@@ -158,6 +170,17 @@ export default function OrderDone() {
           <span className="small">{ order.id.slice( 0, 8 ).toUpperCase()}</span>
         </div>
       </section>
+
+      { ACCEPTED.includes( order.status ) && order.master_note && (
+        <div className="info-box">
+          <strong>師傅的補充說明</strong>
+          <br />{ order.master_note }
+        </div>
+      )}
+      { CANCELLABLE.includes( order.status ) && (
+        <CustomerNote orderId={ order.id } initial={ order.customer_note }
+          askedByMaster={ Boolean( order.master_note )} />
+      )}
 
       { order.status === 'cancelled' && order.cancel_fee != null && order.cancel_fee > 0 && (
         <p className="small">已收取 ${ order.cancel_fee } 出車費（測試期間為模擬）。</p>
@@ -180,6 +203,57 @@ export default function OrderDone() {
           回首頁
         </Link>
       )}
+
+      <PreauthFaq />
     </div>
+  );
+}
+
+const ACCEPTED = [ 'accepted', 'scheduled', 'departed', 'arrived', 'in_progress' ];
+
+// 補充資訊（C-11）：存在 orders.customer_note，只保留最新一則；師傅在路線頁即時看到，不推播
+// 前一晚 21:00 前填的會附在師傅的明日路線推播
+function CustomerNote({ orderId, initial, askedByMaster }: {
+  orderId: string; initial: string | null; askedByMaster: boolean;
+}) {
+  const [ saved, setSaved ] = useState( initial ?? '' );
+  const [ text, setText ] = useState( initial ?? '' );
+  const [ busy, setBusy ] = useState( false );
+  const [ msg, setMsg ] = useState<string>();
+
+  async function save() {
+    setBusy( true );
+    setMsg( undefined );
+    const value = text.trim();
+    const { data, error } = await supabase.from( 'orders' ).update({ customer_note: value || null })
+      .eq( 'id', orderId ).select( 'customer_note' ).maybeSingle();
+    setBusy( false );
+    if ( error || !data ) {
+      setMsg( '儲存失敗，請稍後再試' );
+      return;
+    }
+    setSaved( value );
+    setText( value );
+    setMsg( '已儲存，師傅在路線頁看得到。' );
+  }
+
+  return (
+    <section className="field">
+      <label htmlFor="customer-note">補充資訊給師傅 <span className="muted small">（選填）</span></label>
+      <textarea id="customer-note" className="input" rows={ 2 } maxLength={ CUSTOMER_NOTE_MAX } value={ text }
+        placeholder={ askedByMaster ? '回覆師傅的問題，例：熱水器型號是 XX-123' : '例：請按 5 樓、管理室代收' }
+        onChange={( e ) => {
+          setText( e.target.value );
+          setMsg( undefined );
+        }} />
+      <p className="muted small" style={{ margin: '4px 0 0' }}>
+        { askedByMaster && <>請在<strong>預約日前一晚 21:00 前</strong>回覆師傅的問題。</> }
+        前一晚 21:00 前填的會附在師傅的明日路線通知，之後填的師傅在路線頁看得到。只保留最新一則，限 { CUSTOMER_NOTE_MAX } 字。
+      </p>
+      <button type="button" className="btn block" disabled={ busy || text.trim() === saved } onClick={ save }>
+        { busy ? '儲存中…' : '儲存補充資訊' }
+      </button>
+      { msg && <p className="small">{ msg }</p> }
+    </section>
   );
 }
