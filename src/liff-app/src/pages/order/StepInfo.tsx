@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import Chips from '../../components/Chips';
 import StepHeader from '../../components/StepHeader';
 import { geocodeAddress, getCurrentPosition, reverseGeocode } from '../../lib/geocode';
+import { hasBigJobHint, KEYWORD_HINT } from '../../lib/hints';
 import { answersFor, questionsFor } from '../../lib/intake';
 import { priceLines } from '../../lib/price';
 import { useCategories, useServiceAreas } from '../../lib/refData';
@@ -201,11 +202,16 @@ export default function StepInfo() {
           maxLength={ 200 }
           placeholder="簡單描述問題（選填），例：廚房水龍頭關不緊一直滴水"
           value={ draft.description ?? '' }
-          onChange={( e ) => update({ description: e.target.value })}
+          onChange={( e ) => {
+            const description = e.target.value;
+            // 曾跳出關鍵字提示：送出訂單時寫一筆提示紀錄（hint_events）
+            update(( d ) => ({ description, keywordHintShown: d.keywordHintShown || hasBigJobHint( description )}));
+          }}
         />
         <p className="muted small" style={{ margin: 0 }}>
           有其他想一起處理的問題，請一起寫在這裡，師傅接單時會一起估施工時間與材料。
         </p>
+        { hasBigJobHint( draft.description ) && <p className="notice small">{ KEYWORD_HINT }</p> }
       </section>
 
       <section className="field">

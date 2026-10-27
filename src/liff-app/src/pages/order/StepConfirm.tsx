@@ -5,7 +5,7 @@ import { Navigate, useNavigate } from 'react-router';
 import StepHeader from '../../components/StepHeader';
 import { formatSlot } from '../../lib/booking';
 import { kickDispatch } from '../../lib/dispatch';
-import { hasContact, recordHints } from '../../lib/hints';
+import { hasBigJobHint, hasContact, recordHints, type HintRecord } from '../../lib/hints';
 import { answersFor, intakeLines } from '../../lib/intake';
 import { PreauthFaq, PreauthSummary } from '../../components/PreauthInfo';
 import { authorize, PLATFORM_FEE, PREAUTH_AMOUNT } from '../../lib/payment';
@@ -86,9 +86,14 @@ export default function StepConfirm() {
         orderId = data.id as string;
         update({ orderId });
         // 提示紀錄（不等結果、失敗不影響下單）
-        void recordHints( orderId, draft.contactHintSlotNote
-          ? [{ kind: 'contact', field: 'slot_note', still_present: hasContact( draft.slotNote )}]
-          : []);
+        const hints: HintRecord[] = [];
+        if ( draft.keywordHintShown ) {
+          hints.push({ kind: 'keyword', field: 'description', still_present: hasBigJobHint( draft.description )});
+        }
+        if ( draft.contactHintSlotNote ) {
+          hints.push({ kind: 'contact', field: 'slot_note', still_present: hasContact( draft.slotNote )});
+        }
+        void recordHints( orderId, hints );
       }
 
       // 2. 預授權 $300（MVP 模擬）

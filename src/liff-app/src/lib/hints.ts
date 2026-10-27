@@ -18,6 +18,26 @@ export function hasContact( text: string | null | undefined ): boolean {
   return Boolean( text ) && CONTACT_PATTERNS.some(( re ) => re.test( text! ));
 }
 
+// 下單描述關鍵字提示（C-01，10/28 定案）：大工程字眼，或一次列了 3 項以上；只提示、不擋送出
+const BIG_JOB_WORDS = [
+  '整間', '全部', '全室', '重拉', '重配', '多處', '好幾處', '裝潢', '翻修', '改管', '改線', '移位', '增設',
+];
+
+export const KEYWORD_HINT = '這可能需要師傅到場評估，請盡量附上照片與範圍，師傅接單時會依此估時間。';
+
+export function hasBigJobHint( text: string | null | undefined ): boolean {
+  if ( !text ) {
+    return false;
+  }
+  if ( BIG_JOB_WORDS.some(( w ) => text.includes( w ))) {
+    return true;
+  }
+  const lines = text.split( /\n/ ).filter(( l ) => l.trim()).length;
+  const commaItems = text.split( '、' ).filter(( x ) => x.trim()).length;
+  const numbered = ( text.match( /(^|\s)\d+[.、)）]|[①-⑳]/g ) ?? []).length;
+  return lines >= 3 || commaItems >= 3 || numbered >= 3;
+}
+
 export type HintKind = 'contact' | 'keyword';
 export type HintField = 'slot_note' | 'master_note' | 'customer_note' | 'description';
 
