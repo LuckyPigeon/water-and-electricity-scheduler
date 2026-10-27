@@ -12,6 +12,8 @@ import {
 } from '../../lib/dispatch';
 import { hhmm, propertyText, shortTime, slotText, taipeiParts, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
+import { CONTACT_HINT, hasContact, recordHints } from '../../lib/hints';
+import { intakeLines } from '../../lib/intake';
 import { MASTER_NOTE_MAX, OFFER_SLOT_NOTE_TIP } from '../../lib/notes';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
@@ -20,6 +22,7 @@ interface Order {
   id: string;
   category: string;
   description: string | null;
+  intake_answers: Record<string, string> | null;
   district: string;
   address: string;
   lat: number | null;
@@ -54,6 +57,7 @@ export default function OfferPage() {
 
   const [ duration, setDuration ] = useState<number>();
   const [ note, setNote ] = useState( '' );
+  const [ contactShown, setContactShown ] = useState( false ); // 補充說明曾跳出聯絡方式提示
   const [ busy, setBusy ] = useState( false );
   const [ result, setResult ] = useState<RespondResult>();
   const [ actionError, setActionError ] = useState<string>();
@@ -66,7 +70,7 @@ export default function OfferPage() {
       const [ o, s, d ] = await Promise.all([
         supabase.from( 'orders' ).select(
           'id, category, description, district, address, lat, lng, property_info, media_paths, slot_start, slot_end, ' +
-          'slot_note, customer_note, ' +
+          'slot_note, customer_note, intake_answers, ' +
           'default_duration, estimated_duration, master_note, status, assigned_master_id, master_cancelled_at, master_cancel_reason, ' +
           'eta',
         ).eq( 'id', id! ).maybeSingle(),
@@ -137,6 +141,9 @@ export default function OfferPage() {
     try {
       const r = await acceptOffer( order!.id, duration, note );
       setResult( r );
+      if ( r.outcome === 'accepted' && contactShown ) {
+        void recordHints( order!.id, [{ kind: 'contact', field: 'master_note', still_present: hasContact( note )}]);
+      }
       if ( r.outcome !== 'need_shorten' && r.outcome !== 'ors_error' ) {
         await load();
       }
@@ -200,6 +207,7 @@ export default function OfferPage() {
 
       <section className="summary">
         <Row label="項目" value={ catName } />
+        { intakeLines( order.intake_answers ).map(( t ) => <Row key={ t } label="" value={ t } /> )}
         { order.description && <Row label="問題描述" value={ order.description } /> }
         <Row label="時段" value={ slotText( order.slot_start, order.slot_end )} strong />
         { order.slot_note && (
@@ -275,7 +283,13 @@ export default function OfferPage() {
             <label>補充說明（選填，會傳給案主）</label>
             <textarea className="input" rows={ 2 } maxLength={ MASTER_NOTE_MAX } value={ note }
               placeholder="例：請問熱水器型號？附近有沒有車位？"
-              onChange={( e ) => setNote( e.target.value )} />
+              onChange={( e ) => {
+                setNote( e.target.value );
+                if ( hasContact( e.target.value )) {
+                  setContactShown( true );
+                }
+              }} />
+            { hasContact( note ) && <p className="notice small">{ CONTACT_HINT }</p> }
             <p className="muted small" style={{ margin: '4px 0 0' }}>
               有問題要問案主可以寫在這裡，會隨「已接單」通知送給案主，案主可在前一晚 21:00 前用補充資訊回覆（只有一輪）。
               接單後不能修改，限 { MASTER_NOTE_MAX } 字。

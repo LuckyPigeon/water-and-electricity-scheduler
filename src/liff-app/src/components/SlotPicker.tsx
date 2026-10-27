@@ -5,6 +5,7 @@
 // - 選了日期後，滿的時段標「已排滿」，並提示這天還有哪些時段可選
 import { useEffect, useMemo, useState } from 'react';
 import { bookableDates, hhmm, taipeiIso } from '../lib/booking';
+import { dayInfo, useCalendar } from '../lib/calendar';
 import { slotAvailability } from '../lib/dispatch';
 import { useTimeSlots, type TimeSlot } from '../lib/refData';
 
@@ -52,6 +53,8 @@ export default function SlotPicker({
   const [ loaded, setLoaded ] = useState<{ key: string; avail: Record<string, Record<string, boolean>> }>();
   const avail = loaded?.key === queryKey ? loaded.avail : undefined;
   const [ picked, setPicked ] = useState<string | undefined>( value?.date );
+  // 政府辦公日曆：日期旁標出假日名稱（國慶日）與補班日
+  const calendar = useCalendar( dates[ 0 ]?.date, dates[ dates.length - 1 ]?.date );
 
   // 打開時一次查好所有可預約日期（資料庫估算，不呼叫 ORS）
   useEffect(() => {
@@ -105,6 +108,7 @@ export default function SlotPicker({
         <div className="date-row">
           { dates.map(( d ) => {
             const full = dayFull( d.date );
+            const info = dayInfo( d.date, calendar );
             return (
               <button key={ d.date } type="button"
                 className={ `date-chip${d.date === date ? ' selected' : ''}${full ? ' full' : ''}` }
@@ -119,6 +123,7 @@ export default function SlotPicker({
                 { full
                   ? <span className="small full-text">已排滿</span>
                   : d.relative && <span className="small muted">週{ d.weekday }</span> }
+                { info.name && <span className={ info.holiday ? 'small holiday-text' : 'small muted' }>{ info.name }</span> }
               </button>
             );
           })}

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
+import { taipeiDate } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 
 interface Counts {
@@ -18,6 +19,7 @@ interface Counts {
 export default function AdminHome() {
   const { me } = useAuth();
   const [ counts, setCounts ] = useState<Counts>();
+  const [ calendarDays, setCalendarDays ] = useState<number>(); // 政府辦公日曆：今天起 8 天有幾天有資料
   const [ error, setError ] = useState<string>();
 
   const load = useCallback( async () => {
@@ -37,6 +39,9 @@ export default function AdminHome() {
       supabase.from( 'orders' ).select( 'id', count )
         .eq( 'status', 'cancelled' ).eq( 'cancelled_by', 'customer' ).is( 'cancel_type', null ).gte( 'cancelled_at', since ),
     ]);
+    const cal = await supabase.from( 'gov_calendar' ).select( 'day', count )
+      .gte( 'day', taipeiDate( 0 )).lte( 'day', taipeiDate( 7 ));
+    setCalendarDays( cal.error ? undefined : cal.count ?? 0 );
     const err = d.error ?? r.error ?? u.error ?? f.error ?? c.error;
     if ( err ) {
       return setError( err.message );
@@ -67,6 +72,11 @@ export default function AdminHome() {
       <Link to="/" className="link-btn">‹ 首頁</Link>
       <h1>後台</h1>
       { error && <p className="err">{ error }</p> }
+      { calendarDays !== undefined && calendarDays < 8 && (
+        <p className="notice">
+          政府辦公日曆缺少未來 7 天的資料，時段頁暫時只用週六、週日判斷假日。請照 Supabase_建置步驟.md「政府辦公日曆匯入」匯入新年度。
+        </p>
+      )}
       <ul className="list">
         <li>
           <Link className="list-item link" to="/admin/dispatch">

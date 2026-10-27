@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import InfoTip from '../../components/InfoTip';
 import { dateLabel, dayRange, hhmm, propertyText, shortTime, slotText, taipeiDate, type PropertyInfo } from '../../lib/format';
 import { signedUrls } from '../../lib/media';
+import { intakeLines } from '../../lib/intake';
 import { ROUTE_SLOT_NOTE_TIP } from '../../lib/notes';
 import { useCategories } from '../../lib/refData';
 import {
@@ -29,6 +30,8 @@ interface Order {
   customer_note: string | null;
   master_note: string | null;
   slot_note: string | null;
+  intake_answers: Record<string, string> | null;
+  description: string | null;
   slot_start: string;
   slot_end: string;
   estimated_duration: number | null;
@@ -42,7 +45,7 @@ interface Order {
 }
 
 const ORDER_COLS = 'id, category, district, address, lat, lng, property_info, media_paths, customer_note, master_note, ' +
-  'slot_note, slot_start, slot_end, estimated_duration, default_duration, status, eta, started_at, completed_at, route_failed_at, ' +
+  'slot_note, intake_answers, description, slot_start, slot_end, estimated_duration, default_duration, status, eta, started_at, completed_at, route_failed_at, ' +
   'master_cancelled_at';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -230,6 +233,8 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
       { note && <p className="notice small">{ note }</p> }
       <div>{ o.address }</div>
       { propertyText( o.property_info ) && <div className="small">{ propertyText( o.property_info )}</div> }
+      { intakeLines( o.intake_answers ).length > 0 && <div className="small">{ intakeLines( o.intake_answers ).join( '・' )}</div> }
+      { o.description && <div className="small">問題描述：{ o.description }</div> }
       { o.customer_note && <div className="notice small">案主補充：{ o.customer_note }</div> }
       { o.master_note && <div className="small muted">我的說明：{ o.master_note }</div> }
 

@@ -212,3 +212,5 @@ textarea.input { resize: vertical; }
 .whatis p { margin: 6px 0 0; }
 .faq details { border-top: 1px solid var(--line); padding: 10px 0; }
 .faq details p { margin: 6px 0 0; }
+.holiday-text { color: #b45309; }
+.intake-q .chips { margin-bottom: 4px; }

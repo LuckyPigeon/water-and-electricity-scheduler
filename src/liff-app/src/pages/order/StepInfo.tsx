@@ -1,9 +1,11 @@
-// 下單步驟 1：分類、問題描述、行政區、地址＋定位、房屋資訊（C-01、C-02）
+// 下單步驟 1：分類、下單引導選擇題、行情價、問題描述、行政區、地址＋定位、房屋資訊（C-01、C-02）
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import Chips from '../../components/Chips';
 import StepHeader from '../../components/StepHeader';
 import { geocodeAddress, getCurrentPosition, reverseGeocode } from '../../lib/geocode';
+import { answersFor, questionsFor } from '../../lib/intake';
+import { priceLines } from '../../lib/price';
 import { useCategories, useServiceAreas } from '../../lib/refData';
 import { useDraft, type Building, type DraftGeo, type HouseAge } from '../../order/draft';
 
@@ -12,7 +14,7 @@ const BUILDINGS = [ '公寓', '電梯大樓', '透天', '鐵皮屋' ] as const;
 const AGES = [ '10年內', '10～30年', '30年以上', '不確定' ] as const;
 const toOptions = <T extends string>( xs: readonly T[]) => xs.map(( x ) => ({ value: x, label: x }));
 
-type Errors = Partial<Record<'category' | 'district' | 'address' | 'building' | 'elevator' | 'floor', string>>;
+type Errors = Partial<Record<'category' | 'intake' | 'district' | 'address' | 'building' | 'elevator' | 'floor', string>>;
 
 export default function StepInfo() {
   const navigate = useNavigate();
@@ -90,6 +92,9 @@ export default function StepInfo() {
     if ( !draft.category ) {
       errs.category = '請選擇修繕項目';
     }
+    if ( questionsFor( draft.category ).some(( q ) => !draft.intake?.[ q.id ])) {
+      errs.intake = '請回答上面的問題（不確定可以選「不確定」）';
+    }
     if ( !draft.district ) {
       errs.district = '請選擇行政區';
     }
@@ -166,11 +171,30 @@ export default function StepInfo() {
           options={ categories.data.map(( c ) => ({ value: c.code, label: c.name }))}
           value={ draft.category }
           onChange={( category ) => {
-            update({ category });
-            setErrors(( e ) => ({ ...e, category: undefined }));
+            update(( d ) => ({ category, intake: answersFor( category, d.intake )}));
+            setErrors(( e ) => ({ ...e, category: undefined, intake: undefined }));
           }}
         />
         { errors.category && <p className="field-error">{ errors.category }</p> }
+        { /* 下單引導：差異大的分類最多一兩題，必答 */ }
+        { questionsFor( draft.category ).map(( q ) => (
+          <div key={ q.id } className="intake-q">
+            <p className="small" style={{ margin: '8px 0 4px' }}>{ q.label }</p>
+            <Chips
+              columns={ 2 }
+              options={ toOptions( q.options )}
+              value={ draft.intake?.[ q.id ]}
+              onChange={( a ) => {
+                update(( d ) => ({ intake: { ...answersFor( d.category, d.intake ), ...( a ? {[ q.id ]: a } : {})}}));
+                setErrors(( e ) => ({ ...e, intake: undefined }));
+              }}
+            />
+          </div>
+        ))}
+        { errors.intake && <p className="field-error">{ errors.intake }</p> }
+        { priceLines( categories.data.find(( c ) => c.code === draft.category ), draft.intake )?.map(( t ) => (
+          <p key={ t } className="info-box small" style={{ margin: '8px 0 0' }}>{ t }</p>
+        ))}
         <textarea
           className="input"
           rows={ 2 }

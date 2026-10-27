@@ -1,6 +1,6 @@
 // 時段備註、補充說明、補充資訊的共用文字與字數上限（C-04、C-11、M-03、M-04、M-06）
 import type { Building } from '../order/draft';
-import { dayInfo } from './calendar';
+import { dayInfo, type Calendar } from './calendar';
 
 export const SLOT_NOTE_MAX = 50;
 export const MASTER_NOTE_MAX = 100;
@@ -23,8 +23,8 @@ export const ROUTE_SLOT_NOTE_TIP = [
 ];
 
 // 選了晚上時段或假日時的提醒（C-04）
-export function slotReminders( date: string, slotCode: string, building?: Building ): string[] {
-  const day = dayInfo( date );
+export function slotReminders( date: string, slotCode: string, building?: Building, cal?: Calendar ): string[] {
+  const day = dayInfo( date, cal );
   const evening = slotCode === 'evening';
   const out: string[] = [];
   if ( day.holiday ) {

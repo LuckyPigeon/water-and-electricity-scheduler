@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router';
 import { PreauthFaq } from '../components/PreauthInfo';
 import { liff } from '../lib/auth';
 import { hhmm, slotText } from '../lib/format';
+import { CONTACT_HINT, hasContact, recordHints } from '../lib/hints';
 import { CUSTOMER_NOTE_MAX } from '../lib/notes';
 import { supabase } from '../lib/supabase';
 
@@ -220,6 +221,7 @@ function CustomerNote({ orderId, initial, askedByMaster }: {
   const [ text, setText ] = useState( initial ?? '' );
   const [ busy, setBusy ] = useState( false );
   const [ msg, setMsg ] = useState<string>();
+  const [ contactShown, setContactShown ] = useState( false ); // 曾跳出聯絡方式提示
 
   async function save() {
     setBusy( true );
@@ -231,6 +233,10 @@ function CustomerNote({ orderId, initial, askedByMaster }: {
     if ( error || !data ) {
       setMsg( '儲存失敗，請稍後再試' );
       return;
+    }
+    if ( contactShown ) {
+      void recordHints( orderId, [{ kind: 'contact', field: 'customer_note', still_present: hasContact( value )}]);
+      setContactShown( false );
     }
     setSaved( value );
     setText( value );
@@ -245,7 +251,11 @@ function CustomerNote({ orderId, initial, askedByMaster }: {
         onChange={( e ) => {
           setText( e.target.value );
           setMsg( undefined );
+          if ( hasContact( e.target.value )) {
+            setContactShown( true );
+          }
         }} />
+      { hasContact( text ) && <p className="notice small">{ CONTACT_HINT }</p> }
       <p className="muted small" style={{ margin: '4px 0 0' }}>
         { askedByMaster && <>請在<strong>預約日前一晚 21:00 前</strong>回覆師傅的問題。</> }
         前一晚 21:00 前填的會附在師傅的明日路線通知，之後填的師傅在路線頁看得到。只保留最新一則，限 { CUSTOMER_NOTE_MAX } 字。

@@ -50,6 +50,8 @@ export interface OrderDraft {
   media: DraftMedia[];
   slot?: DraftSlot;
   slotNote?: string; // 時段備註（選填，只供師傅參考，不納入排程）
+  contactHintSlotNote?: boolean; // 時段備註曾跳出聯絡方式提示（送出時寫提示紀錄）
+  intake?: Record<string, string>; // 下單引導選擇題的答案（orders.intake_answers）
   orderId?: string; // 訂單已建立但預授權還沒成功時記住，重試不會重複建單
 }
 

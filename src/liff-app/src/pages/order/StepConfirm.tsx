@@ -5,6 +5,8 @@ import { Navigate, useNavigate } from 'react-router';
 import StepHeader from '../../components/StepHeader';
 import { formatSlot } from '../../lib/booking';
 import { kickDispatch } from '../../lib/dispatch';
+import { hasContact, recordHints } from '../../lib/hints';
+import { answersFor, intakeLines } from '../../lib/intake';
 import { PreauthFaq, PreauthSummary } from '../../components/PreauthInfo';
 import { authorize, PLATFORM_FEE, PREAUTH_AMOUNT } from '../../lib/payment';
 import { useCategories } from '../../lib/refData';
@@ -73,6 +75,7 @@ export default function StepConfirm() {
             slot_start: slot!.start,
             slot_end: slot!.end,
             slot_note: draft.slotNote?.trim() || null,
+            intake_answers: answersFor( draft.category, draft.intake ),
           })
           .select( 'id' )
           .single();
@@ -82,6 +85,10 @@ export default function StepConfirm() {
         }
         orderId = data.id as string;
         update({ orderId });
+        // 提示紀錄（不等結果、失敗不影響下單）
+        void recordHints( orderId, draft.contactHintSlotNote
+          ? [{ kind: 'contact', field: 'slot_note', still_present: hasContact( draft.slotNote )}]
+          : []);
       }
 
       // 2. 預授權 $300（MVP 模擬）
@@ -106,6 +113,7 @@ export default function StepConfirm() {
 
       <section className="summary">
         <Row label="修繕項目" value={ categoryName } />
+        { intakeLines( answersFor( draft.category, draft.intake )).map(( t ) => <Row key={ t } label="" value={ t } /> )}
         { draft.description && <Row label="問題描述" value={ draft.description } /> }
         <Row label="地址" value={ geo.formatted } />
         <Row label="房屋" value={ propertyText } />

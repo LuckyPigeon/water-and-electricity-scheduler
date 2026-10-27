@@ -8,6 +8,8 @@ import { Navigate, useNavigate } from 'react-router';
 import SlotPicker, { type PickedSlot } from '../../components/SlotPicker';
 import StepHeader from '../../components/StepHeader';
 import { bookableDates } from '../../lib/booking';
+import { useCalendar } from '../../lib/calendar';
+import { CONTACT_HINT, hasContact } from '../../lib/hints';
 import { SLOT_NOTE_HINT, SLOT_NOTE_MAX, slotReminders } from '../../lib/notes';
 import { supabase } from '../../lib/supabase';
 import { useDraft } from '../../order/draft';
@@ -17,11 +19,15 @@ export default function StepSlot() {
   const { draft, update } = useDraft();
   const [ checking, setChecking ] = useState( false );
   const [ error, setError ] = useState<string>();
-  // 草稿裡的日期已經過了可預約範圍（例如隔天才回來繼續填）→ 當作沒選
   const [ slotNote, setSlotNote ] = useState( draft.slotNote ?? '' );
+  // 草稿裡的日期已經過了可預約範圍（例如隔天才回來繼續填）→ 當作沒選
   const [ slot, setSlot ] = useState<PickedSlot | undefined>(() =>
     draft.slot && bookableDates().dates.some(( d ) => d.date === draft.slot!.date ) ? draft.slot : undefined,
   );
+
+  const calendar = useCalendar( slot?.date, slot?.date );
+  const contact = hasContact( slotNote );
+  const [ contactShown, setContactShown ] = useState( false ); // 曾跳出聯絡方式提示
 
   // 前面步驟沒完成就回去
   if ( !draft.geo || !draft.district || !draft.category ) {
@@ -53,7 +59,12 @@ export default function StepSlot() {
       setError( data as string ); // 例：每晚 19:00 後不開放隔天時段，請改選後天以後
       return;
     }
-    update({ slot, slotNote: slotNote.trim() || undefined });
+    update(( d ) => ({
+      slot,
+      slotNote: slotNote.trim() || undefined,
+      // 曾跳出聯絡方式提示：送出訂單時寫一筆提示紀錄（hint_events）
+      contactHintSlotNote: d.contactHintSlotNote || contactShown,
+    }));
     navigate( '/order/new/confirm' );
   }
 
@@ -79,15 +90,21 @@ export default function StepSlot() {
         }}
       />
 
-      { slot && slotReminders( slot.date, slot.code, draft.property.building ).map(( t ) => (
+      { slot && slotReminders( slot.date, slot.code, draft.property.building, calendar ).map(( t ) => (
         <p key={ t } className="info-box">{ t }</p>
       ))}
 
       <section className="field">
         <label htmlFor="slot-note">時段備註 <span className="muted small">（選填）</span></label>
         <input id="slot-note" className="input" maxLength={ SLOT_NOTE_MAX } placeholder="例：19:00 後才有空"
-          value={ slotNote } onChange={( e ) => setSlotNote( e.target.value )} />
+          value={ slotNote } onChange={( e ) => {
+            setSlotNote( e.target.value );
+            if ( hasContact( e.target.value )) {
+              setContactShown( true );
+            }
+          }} />
         <p className="muted small" style={{ margin: '4px 0 0' }}>{ SLOT_NOTE_HINT }</p>
+        { contact && <p className="notice small">{ CONTACT_HINT }</p> }
       </section>
 
       { error && <p className="field-error">{ error }</p> }

@@ -143,6 +143,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `011_route_and_finish.sql` | 跑過 007（舊資料庫含 009、010）之後執行；**要跟新版 Edge Function `dispatch` 與前端一起上**（W4） | 前一晚排程與完工、取消。`orders` 加 `eta`（預計抵達時間）、`scheduled_at`、`eta_notified_at`、`route_failed_at`／`route_failed_note`、`cancel_fee`、`cancelled_by`；`daily_routes` 加 `depart_at`、`failed_order_ids`、`notified_at`；`dispatch_settings` 加 `cancel_free_until`（21:00）、`cancel_fee`（300）、`platform_fee`（0）。新函式 `route_payload`、`route_targets`、`route_masters`、`route_save`、`route_mark_notified`、`order_start`、`order_complete`、`cancel_quote`、`my_cancel_quote`、`order_cancel_by_customer`、`mock_capture`、`mock_charge`、`admin_cancel_list`、`admin_mark_cancel`；改 `offer_state`（過了 21:00 截止不能再接隔天的單）、`customer_withdraw`（記 `cancel_fee`、`cancelled_by`）。不用重跑 008：排程由原本的 tick 執行 |
 | `012_no_master_cancel.sql` | 跑過 011 之後、**新版 Edge Function `dispatch` 部署後緊接著**執行（順序見 `functions/dispatch/README.md`「W4 部署」） | 「沒有師傅能接」改為立即取消（10/19 決定，取代 010 的平台協助安排 12 小時）。改 `mark_needs_reschedule`：改時段也沒有師傅能接 → 直接取消、解除預授權（`cancel_reason`：沒有師傅能接（系統自動取消））；刪除 `no_master_recheck`；`auto_cancel_unanswered` 拿掉 `no_master_until` 分支（回傳欄位改了，先刪再建）；檔案最後的一次性清理：部署當下還在平台協助中的訂單一併取消、解除預授權、撤回派單（不留函式；查詢結果列出取消了哪些單，重跑為 0 筆；案主不會自動收到推播）。`dispatch_settings.no_master_grace_min`、`orders.no_master_until` 欄位保留不用 |
 | `013_slot_note_and_notes.sql` | 跑過 012 之後；**先在開發環境**跑，與新版 Edge Function `dispatch`、前端一起上（前端送出時段備註前要先跑本檔） | 第二層：時段備註 `orders.slot_note`（限 50 字）、補充資訊加 `customer_note_at`（觸發器自動記下修改時間）、`customer_note`／`master_note` 限 100 字（舊資料不檢查）；`route_payload` 多帶時段備註與前一晚 21:00 前填的補充資訊（附在明日路線推播）、`route_save` 推播多帶 `has_slot_note`（預計抵達推播加一句備註僅供參考）。可重複執行 |
+| `014_guidance_price_calendar_hints.sql` | 跑過 013 之後；**先在開發環境**跑，與前端一起上（前端送出 `intake_answers` 前要先跑本檔） | 第二層：下單引導選擇題答案 `orders.intake_answers`；`category_defaults` 加行情價欄位 `price_ranges`／`price_onsite`／`price_note`／`price_as_of` 並填入《封測問題整理》附錄的數字（重跑會用本檔數字覆蓋，之後改數字直接改資料表即可）；政府辦公日曆 `gov_calendar`、匯入暫存表 `gov_calendar_raw`、`gov_calendar_import()`（匯入流程見下方「政府辦公日曆匯入」）；提示紀錄 `hint_events`（聯絡方式、關鍵字提示，只有管理者讀得到）。可重複執行 |
 
 **W4 檢查：**
 ```sql
@@ -190,7 +191,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
    - 在開發用 Login channel 新建 LIFF：Scope `openid`、`profile`；Endpoint URL 填 `dev` 分支部署網址
    - 自己和測試帳號加開發用官方帳號為好友（不然收不到開發環境的推播）
 2. **Supabase 新專案**：照第 1 節建立，Security 三項設定與正式相同（Enable Data API ✅、Automatically expose new tables ✅、Enable automatic RLS ✅）；Auth 照 `functions/line-login/README.md` 第 3 節
-3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013`
+3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013` → `014`
    - `004`、`006` 已併入 `002`、`003`；`009`、`010` 已併入 `007`，不用跑
    - `008` 貼上後，把專案網址換成開發專案的、`<CRON_SECRET>` 換成開發用的值再執行（repo 裡的檔案不要改）
    - `012` 最後的一次性清理在新專案是 0 筆，正常
@@ -241,3 +242,25 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 - 派單階段師傅只看得到訂單內容與照片（看不到案主電話）
 - 照片影片路徑規則：`{使用者 id}/{檔名}`，只能上傳到自己的資料夾
 - 已在本機 Postgres 模擬 Supabase 環境驗證：腳本可完整執行，權限與限制 12 項測試皆符合預期
+
+---
+
+## 政府辦公日曆匯入（每年一次，014 起）
+
+時段頁用 `gov_calendar` 判斷假日（國定假日、補班日）並在日期旁標出假日名稱；沒有那天的資料時退回「週六、週日算假日」，後台首頁會顯示「政府辦公日曆缺少未來 7 天的資料」。行政院人事行政總處通常在前一年年中公布隔年的日曆，**每年公布後匯入隔年**，正式與開發環境各匯一次。
+
+1. 到政府資料開放平臺搜尋「中華民國政府行政機關辦公日曆表」（<https://data.gov.tw/dataset/14718>），下載該年度的 **CSV**（例：115 年＝2026）。標題列應為 `西元日期,星期,是否放假,備註`；`是否放假` 是 `2` 放假、`0` 上班
+2. Supabase → Table Editor → 資料表 `gov_calendar_raw` → **Insert → Import data from CSV** → 選剛下載的檔案 → 確認欄位對上 → Import
+   - 匯入畫面說欄位對不上時：多半是檔案開頭有 BOM 或不是 UTF-8。用記事本打開 → 另存新檔 → 編碼選「UTF-8」（不要選有 BOM 的）→ 再匯入一次
+3. SQL Editor 執行：
+   ```sql
+   select * from public.gov_calendar_import();   -- 回傳 年份｜天數｜放假天數｜補班天數，例：2026｜365｜…｜…
+   ```
+   轉完會自動清空暫存表；重複匯入同一年會覆蓋。
+4. 檢查：
+   ```sql
+   select * from public.gov_calendar where name is not null order by day;   -- 國定假日與補班日
+   ```
+
+**日後自動化的想法：** 第 1～3 步就是「下載 CSV → 寫進暫存表 → 轉換」，自動化時改成 Edge Function 每年下載 CSV、直接寫進 `gov_calendar_raw` 再呼叫 `gov_calendar_import()`，搭配 `pg_cron` 每年排一次（或每月檢查隔年資料是否已公布）。颱風假無法事先知道，由天災停班停課的後台標記處理。
+
