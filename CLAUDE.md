@@ -17,7 +17,7 @@
 
 ## 文件同步
 
-- `MVP實作計劃.md`、`MVP_User_Stories.md`、`理想階段計劃.md` 在 claude.ai Project 有同步副本（Project 內 User Stories 的路徑是 `claude/MVP User Stories`）。改了這三份，合併到 `master` 時記得同步到 Project。
+- `MVP實作計劃.md`、`MVP_User_Stories.md`、`理想階段計劃.md`、`封測問題整理.md` 在 claude.ai Project 有同步副本（Project 內 User Stories 的路徑是 `claude/MVP User Stories`，封測問題整理是 `claude/封測問題整理.md`）。改了這四份，合併到 `master` 時記得同步到 Project。
 - 規則改變時，相關段落要一起改：計劃第六章、第八章指標、第九章風險、User Stories 的驗收條件與端到端劇本、理想階段計劃。
 
 ## 程式
