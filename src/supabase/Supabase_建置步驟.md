@@ -247,20 +247,22 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 
 ## 政府辦公日曆匯入（每年一次，014 起）
 
-時段頁用 `gov_calendar` 判斷假日（國定假日、補班日）並在日期旁標出假日名稱；沒有那天的資料時退回「週六、週日算假日」，後台首頁會顯示「政府辦公日曆缺少未來 7 天的資料」。行政院人事行政總處通常在前一年年中公布隔年的日曆，**每年公布後匯入隔年**，正式與開發環境各匯一次。
+時段頁用 `gov_calendar` 判斷假日（國定假日、補班日）並在日期旁標出假日名稱；沒有那天的資料時退回「週六、週日算假日」，後台首頁會顯示「政府辦公日曆缺少未來 7 天的資料」。行政院人事行政總處約每年 6 月底公布隔年的日曆，**每年公布後匯入隔年**，正式與開發環境各匯一次。
 
-1. 到政府資料開放平臺搜尋「中華民國政府行政機關辦公日曆表」（<https://data.gov.tw/dataset/14718>），下載該年度的 **CSV**（例：115 年＝2026）。標題列應為 `西元日期,星期,是否放假,備註`；`是否放假` 是 `2` 放假、`0` 上班
-2. Supabase → Table Editor → 資料表 `gov_calendar_raw` → **Insert → Import data from CSV** → 選剛下載的檔案 → 確認欄位對上 → Import
-   - 匯入畫面說欄位對不上時：多半是檔案開頭有 BOM 或不是 UTF-8。用記事本打開 → 另存新檔 → 編碼選「UTF-8」（不要選有 BOM 的）→ 再匯入一次
-3. SQL Editor 執行：
-   ```sql
-   select * from public.gov_calendar_import();   -- 回傳 年份｜天數｜放假天數｜補班天數，例：2026｜365｜…｜…
-   ```
-   轉完會自動清空暫存表；重複匯入同一年會覆蓋。
-4. 檢查：
-   ```sql
-   select * from public.gov_calendar where name is not null order by day;   -- 國定假日與補班日
-   ```
+**做法 A（建議）：貼現成的 SQL**
+- 2026、2027 已產生好：SQL Editor 貼上 `tools/gov_calendar_2026_2027.sql` 整份 → Run。回傳 `年份｜天數｜放假天數｜補班天數`（2026：365｜120｜0；2027：365｜121｜0。兩年都沒有補班日）
+- 之後的年份：在 repo 根目錄執行 `node src/supabase/tools/gov_calendar_sql.mjs 2028 > gov_calendar.sql`，再把產生的檔案貼到 SQL Editor
+  - 資料取自 [880831ian/taiwan-calendar](https://github.com/880831ian/taiwan-calendar) 的 `data/{年}.json`：作者把政府資料開放平臺的官方檔案原樣放上 GitHub，欄位跟官方 CSV 一樣（`西元日期`、`星期`、`是否放假` 2＝放假 0＝上班、`備註`），通常 6 月底後更新
+  - 那個 repo 還沒更新時，到政府資料開放平臺（<https://data.gov.tw/dataset/14718>）下載官方 CSV 或 JSON，改成 `node src/supabase/tools/gov_calendar_sql.mjs ./下載的檔案.csv > gov_calendar.sql`
 
-**日後自動化的想法：** 第 1～3 步就是「下載 CSV → 寫進暫存表 → 轉換」，自動化時改成 Edge Function 每年下載 CSV、直接寫進 `gov_calendar_raw` 再呼叫 `gov_calendar_import()`，搭配 `pg_cron` 每年排一次（或每月檢查隔年資料是否已公布）。颱風假無法事先知道，由天災停班停課的後台標記處理。
+**做法 B：用 Table Editor 匯入官方 CSV**
+1. 下載官方 CSV（標題列 `西元日期,星期,是否放假,備註`）
+2. Table Editor → `gov_calendar_raw` → Insert → Import data from CSV。欄位對不上時多半是 BOM 或編碼：用記事本另存為「UTF-8」再匯入
+3. SQL Editor 執行 `select * from public.gov_calendar_import();`
 
+兩種做法最後都是「寫進暫存表 `gov_calendar_raw` → `gov_calendar_import()` 轉進 `gov_calendar`」，轉完自動清空暫存表，重複匯入同一年會覆蓋。檢查：
+```sql
+select * from public.gov_calendar where name is not null order by day;   -- 國定假日、補假、補班日
+```
+
+**日後自動化：** 寫一支 Edge Function 下載 `data/{隔年}.json`（或官方檔案）→ 寫進 `gov_calendar_raw` → 呼叫 `gov_calendar_import()`，用 `pg_cron` 每月執行一次：隔年資料還沒公布就什麼都不做，公布後自動匯入。不建議前端或派單直接打 taiwan-calendar 的公開 API（作者不保證穩定、每秒限 2 次），資料留在自己的資料庫比較可靠。颱風假無法事先知道，由天災停班停課的後台標記處理。
