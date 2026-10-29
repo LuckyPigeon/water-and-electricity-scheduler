@@ -165,7 +165,7 @@ select pg_temp.check( '再按一次 → already', order_start(( select id from t
   '00000000-0000-0000-0000-0000000000b1', false, '2026-10-21 09:43+08' ) ->> 'outcome', 'already' );
 select pg_temp.check( '完工（實收 1200）', order_complete(( select id from t where k = 'oa' ),
   '00000000-0000-0000-0000-0000000000b1', 1200, '2026-10-21 10:30+08' ) ->> 'outcome', 'completed' );
-select pg_temp.check( '完工：狀態、時間、實收、平台費 0、金流已結清',
+select pg_temp.check( '完工：狀態、時間、實收、媒合完成費 0、金流已結清',
   ( select status || ' ' || to_char( started_at, 'HH24:MI' ) || '-' || to_char( completed_at, 'HH24:MI' ) || ' '
            || recorded_amount || ' ' || platform_fee || ' ' || payment_status
     from orders where id = ( select id from t where k = 'oa' )), 'completed 09:42-10:30 1200 0 settled' );

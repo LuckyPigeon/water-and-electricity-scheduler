@@ -1,7 +1,7 @@
 // 案主取消預約 /orders/:id/cancel（C-08）
 // - 取消原因必選
 // - 費用：只有師傅已接單、且已過預約日前一晚 21:00 才收 $300；其他一律免費（立即解除預授權）
-// - 收費時明確比較「取消將收取 $300，正常完工只需支付平台費 $X」
+// - 收費時明確比較「取消將收取 $300，正常完工只需支付媒合完成費 $X」
 // - 頁面停留期間過了 21:00：送出時伺服器重新計算，金額不同就請案主重新確認（不會默默收錢）
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -119,7 +119,7 @@ export default function CancelOrder() {
         <>
           { quote.fee > 0 ? (
             <div className="notice warn-box">
-              <strong>取消將收取 ${ quote.fee }</strong>，正常完工只需支付平台費 ${ quote.platform_fee }。
+              <strong>取消將收取 ${ quote.fee }</strong>，正常完工只需支付媒合完成費 ${ quote.platform_fee }。
               <br />
               <span className="small">
                 已有師傅接單，且已過預約日前一晚 { shortTime( quote.free_until )}，取消會收取 ${ quote.fee } 出車費（從預授權扣款）。

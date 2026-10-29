@@ -11,7 +11,7 @@
 //                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
 //   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
 //   { action: "start", order_id }                     師傅開始施工（只能預約當天；管理者測試帳號可提前）
-//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收平台費 $0、推播案主
+//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收媒合完成費 $0、推播案主
 //   { action: "cancel", order_id, reason, expected_fee }
 //                                                     案主取消：師傅已接單且過了前一晚 21:00 收 $300，其他免費
 //   { action: "schedule", date }                      管理者：重跑某天的排程（A-04）
@@ -423,10 +423,7 @@ async function cancelOrder( user: Me, orderId: string, body: Record<string, unkn
     p_order_id: orderId, p_customer: user.id, p_reason: reason, p_expected_fee: expected,
   });
   if ( r.outcome === 'cancelled' && r.master_line_user_id ) {
-    const text = `【案主取消】訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
-      `${slotText( r.slot_start!, r.slot_end! )}\n案主已取消這張單，不用前往。` +
-      ( r.fee ? '\n（已過前一晚 21:00，平台已向案主收取 $300 取消費。）' : '' );
-    await push( r.master_line_user_id, [{ type: 'text', text }]);
+    await push( r.master_line_user_id, [ cancelledToMasterFlex( r )]);
   }
   return { outcome: r.outcome, fee: r.fee ?? 0 };
 }
@@ -1000,62 +997,126 @@ function offerFlex( orderId: string, r: DispatchResult ): LineMessage {
   };
 }
 
-function rescheduleFlex( orderId: string, start: string, end: string ): LineMessage {
-  const slot = slotText( start, end );
+
+// ---------------------------------------------------------------------
+// 推播卡片：跟「新派單」同一個樣式（10/30）
+//   狀態（xl 粗體、顏色）→ 重點（lg 粗體）→ 說明（sm）→ 灰色小字備註（xs）→ 綠色按鈕
+// ---------------------------------------------------------------------
+const GREEN = '#06C755';
+const ORANGE = '#E8890C'; // 需要案主處理
+const RED = '#D93025'; // 已取消
+const GRAY = '#888888';
+
+type CardLine = string | { text: string; sub?: boolean };
+
+interface Card {
+  alt: string;
+  kicker: string; // 狀態：新派單、已有師傅接單…
+  color?: string;
+  title?: string; // 重點：時段、預計抵達時間…
+  lines?: CardLine[];
+  box?: { label: string; text: string; hint?: string }; // 淺綠底框（師傅的補充說明）
+  notes?: string[];
+  button?: { label: string; path: string };
+}
+
+function card( c: Card ): LineMessage {
+  const body: Record<string, unknown>[] = [
+    { type: 'text', text: c.kicker, weight: 'bold', size: 'xl', color: c.color ?? GREEN, wrap: true },
+  ];
+  if ( c.title ) {
+    body.push({ type: 'text', text: c.title, weight: 'bold', size: 'lg', wrap: true });
+  }
+  for ( const l of c.lines ?? []) {
+    const x = typeof l === 'string' ? { text: l } : l;
+    body.push( x.sub
+      ? { type: 'text', text: x.text, size: 'xs', color: GRAY, wrap: true }
+      : { type: 'text', text: x.text, size: 'sm', wrap: true });
+  }
+  if ( c.box ) {
+    body.push({
+      type: 'box', layout: 'vertical', spacing: 'xs', margin: 'md', paddingAll: '12px',
+      backgroundColor: '#EEF9F2', cornerRadius: '8px',
+      contents: [
+        { type: 'text', text: c.box.label, weight: 'bold', size: 'sm', color: '#047A35' },
+        { type: 'text', text: c.box.text, size: 'sm', wrap: true },
+        ...( c.box.hint ? [{ type: 'text', text: c.box.hint, size: 'xs', color: GRAY, wrap: true }] : []),
+      ],
+    });
+  }
+  for ( const n of c.notes ?? []) {
+    body.push({ type: 'text', text: n, size: 'xs', color: GRAY, wrap: true, margin: 'md' });
+  }
   return {
     type: 'flex',
-    altText: `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
+    altText: c.alt,
     contents: {
       type: 'bubble',
-      body: {
-        type: 'box', layout: 'vertical', spacing: 'sm',
-        contents: [
-          { type: 'text', text: '請改選時段', weight: 'bold', size: 'lg' },
-          { type: 'text', wrap: true, size: 'sm', text: `您選的 ${slot} 目前沒有師傅排得進去。` },
-          { type: 'text', text: '請改選其他時段，或取消預約（不收任何費用）。', wrap: true, size: 'sm' },
-          {
-            type: 'text', size: 'xs', color: '#888888', wrap: true, margin: 'md',
-            text: '若在原時段開始前沒有回覆，系統會自動取消並解除預授權。',
-          },
-        ],
-      },
-      footer: {
-        type: 'box', layout: 'vertical',
-        contents: [{
-          type: 'button', style: 'primary', color: '#06C755',
-          action: { type: 'uri', label: '改時段或取消', uri: liffLink( `/orders/${orderId}/reschedule` )},
-        }],
-      },
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: body },
+      ...( c.button ? {
+        footer: {
+          type: 'box', layout: 'vertical',
+          contents: [{
+            type: 'button', style: 'primary', color: GREEN,
+            action: { type: 'uri', label: c.button.label, uri: liffLink( c.button.path )},
+          }],
+        },
+      } : {}),
     },
   };
 }
 
-// 改時段也沒有師傅能接：已立即取消（012）
-function noMasterCancelledFlex( orderId: string, start: string, end: string ): LineMessage {
-  return simpleFlex( '目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用', [
-    { text: '預約已取消', bold: true },
-    { text: `您預約的 ${slotText( start, end )}：目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用，預授權已解除。` },
-    { text: '預授權額度釋放時間依發卡銀行而定。', small: true },
-  ], { label: '查看預約', path: `/orders/${orderId}` });
+// 所有候選師傅都排不進：請案主改時段或撤單（C-17）
+function rescheduleFlex( orderId: string, start: string, end: string ): LineMessage {
+  const slot = slotText( start, end );
+  return card({
+    alt: `您選的 ${slot} 目前沒有師傅排得進去，請改時段或取消（不收費）`,
+    kicker: '請改選時段', color: ORANGE, title: slot,
+    lines: [ '這個時段目前沒有師傅排得進去。', '請改選其他時段，或取消預約（不收任何費用）。' ],
+    notes: [ '若在原時段開始前沒有回覆，系統會自動取消並解除預授權。' ],
+    button: { label: '改時段或取消', path: `/orders/${orderId}/reschedule` },
+  });
 }
 
-function acceptedText( o: TrialOrder ) {
-  return `已有師傅接下您的預約：${slotText( o.slot_start, o.slot_end )}。\n` +
-    '師傅會在這個時段內抵達，確切抵達時間會在預約日前一晚 21:00 後通知您。\n' +
-    '預約日前一晚 21:00 前取消免費；之後取消會收取 $300 出車費。';
+// 改時段也沒有師傅能接：已立即取消（012）
+function noMasterCancelledFlex( orderId: string, start: string, end: string ): LineMessage {
+  return card({
+    alt: '目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用',
+    kicker: '預約已取消', color: RED, title: slotText( start, end ),
+    lines: [ '目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用，預授權已解除。' ],
+    notes: [ '預授權額度釋放時間依發卡銀行而定。' ],
+    button: { label: '查看預約', path: `/orders/${orderId}` },
+  });
 }
 
 // 已接單（C-06）；師傅有補充說明（例如要問的問題）時一起送出，請案主在前一晚 21:00 前用補充資訊回覆（C-11、M-04）
 function acceptedMessage( orderId: string, o: TrialOrder, note: string | null ): LineMessage {
-  if ( !note ) {
-    return { type: 'text', text: acceptedText( o )};
-  }
-  return simpleFlex( `已有師傅接下您的預約：${slotText( o.slot_start, o.slot_end )}`, [
-    { text: '已有師傅接單', bold: true },
-    { text: acceptedText( o )},
-    { text: `師傅的補充說明：${note}` },
-    { text: '師傅有問題要問您時，請在預約日前一晚 21:00 前到預約內容頁的「補充資訊」回覆，師傅會在明日路線一起看到。' },
-  ], { label: '查看預約、回覆師傅', path: `/orders/${orderId}`, primary: true });
+  const slot = slotText( o.slot_start, o.slot_end );
+  return card({
+    alt: `已有師傅接下您的預約：${slot}`,
+    kicker: '已有師傅接單', title: slot,
+    lines: [ '師傅會在這個時段內抵達，確切抵達時間會在預約日前一晚 21:00 後通知您。' ],
+    box: note ? {
+      label: '師傅的補充說明', text: note,
+      hint: '師傅有問題要問您時，請在預約日前一晚 21:00 前到預約內容頁的「補充資訊」回覆，師傅會在明日路線一起看到。',
+    } : undefined,
+    notes: [ '預約日前一晚 21:00 前取消免費；之後取消會收取 $300 出車費。' ],
+    button: { label: note ? '查看預約、回覆師傅' : '查看預約', path: `/orders/${orderId}` },
+  });
+}
+
+// 案主取消，推播師傅（C-08）
+function cancelledToMasterFlex( r: CancelResult ): LineMessage {
+  const slot = slotText( r.slot_start!, r.slot_end! );
+  const p = taipeiParts( r.slot_start! );
+  const date = `${p.y}-${String( p.m ).padStart( 2, '0' )}-${String( p.d ).padStart( 2, '0' )}`;
+  return card({
+    alt: `案主已取消：${r.category ?? ''}｜${slot}`,
+    kicker: '案主已取消', color: RED, title: `${r.category ?? ''}｜${r.district ?? ''}`,
+    lines: [ slot, '案主已取消這張單，不用前往。' ],
+    notes: r.fee ? [ '已過前一晚 21:00，平台已向案主收取 $300 取消費。' ] : [],
+    button: { label: '查看路線', path: `/master/route?date=${date}` },
+  });
 }
 
 // 「明天 10/17（六）」：今天、明天加上口語說法
@@ -1072,35 +1133,6 @@ function dayText( iso: string ) {
   return d;
 }
 
-function simpleFlex( altText: string, lines: { text: string; bold?: boolean; small?: boolean }[],
-  button?: { label: string; path: string; primary?: boolean }): LineMessage {
-  return {
-    type: 'flex',
-    altText,
-    contents: {
-      type: 'bubble',
-      body: {
-        type: 'box', layout: 'vertical', spacing: 'sm',
-        contents: lines.map(( l ) => ({
-          type: 'text', text: l.text, wrap: true,
-          ...( l.bold ? { weight: 'bold', size: 'lg' } : { size: l.small ? 'xs' : 'sm' }),
-          ...( l.small ? { color: '#888888', margin: 'md' } : {}),
-        })),
-      },
-      ...( button ? {
-        footer: {
-          type: 'box', layout: 'vertical',
-          contents: [{
-            type: 'button', style: button.primary ? 'primary' : 'secondary',
-            ...( button.primary ? { color: '#06C755' } : {}),
-            action: { type: 'uri', label: button.label, uri: liffLink( button.path )},
-          }],
-        },
-      } : {}),
-    },
-  };
-}
-
 // 推播案主預計抵達時間（C-07）：「預計」很重要，時間一定在時段內
 function etaFlex( orderId: string, eta: string, start: string, end: string, changed: boolean,
   hasSlotNote = false ): LineMessage {
@@ -1108,51 +1140,63 @@ function etaFlex( orderId: string, eta: string, start: string, end: string, chan
   const s = taipeiParts( start );
   const en = taipeiParts( end );
   const head = `師傅預計${dayText( eta )} ${e.t} 左右抵達`;
-  const guard = `（保證在${SLOT_NAME[ s.t.slice( 0, 2 )] ?? ''} ${s.t}–${en.t} 內）`;
-  return simpleFlex( `${changed ? '抵達時間更新：' : ''}${head}${guard}`, [
-    { text: changed ? '抵達時間更新' : '明日抵達時間', bold: true },
-    { text: `${head}${guard}。` },
-    { text: '實際時間可能因前一站施工或路況前後調整，但一定在您選的時段內。' },
-    // 時段備註只供參考（C-07）：不寫「師傅已看到」，避免聽起來像師傅答應了
-    ...( hasSlotNote ? [{ text: '您的備註已提供給師傅參考，抵達時間仍以時段為準。' }] : []),
-    { text: '預約日前一晚 21:00 後取消會收取 $300 出車費。', small: true },
-  ], { label: '查看預約', path: `/orders/${orderId}` });
+  const guard = `保證在${SLOT_NAME[ s.t.slice( 0, 2 )] ?? ''} ${s.t}–${en.t} 內`;
+  return card({
+    alt: `${changed ? '抵達時間更新：' : ''}${head}（${guard}）`,
+    kicker: changed ? '抵達時間更新' : '明日抵達時間',
+    title: `預計 ${e.t} 左右抵達`,
+    lines: [
+      `${dayText( eta )}，${guard}。`,
+      '實際時間可能因前一站施工或路況前後調整，但一定在您選的時段內。',
+      // 時段備註只供參考（C-07）：不寫「師傅已看到」，避免聽起來像師傅答應了
+      ...( hasSlotNote ? [ '您的備註已提供給師傅參考，抵達時間仍以時段為準。' ] : []),
+    ],
+    notes: [ '預約日前一晚 21:00 後取消會收取 $300 出車費。' ],
+    button: { label: '查看預約', path: `/orders/${orderId}` },
+  });
 }
 
 // 推播師傅隔天路線（M-05）
 function routeFlex( date: string, stops: Record<string, unknown>[], byId: Map<string, RouteOrder>,
   departSec: number | null, failed: number ): LineMessage {
-  const lines: { text: string; small?: boolean }[] = [];
+  const lines: CardLine[] = [];
   let n = 0;
   for ( const st of stops ) {
     if ( st.type === 'order' ) {
       const o = byId.get( st.order_id as string );
       n += 1;
-      lines.push({ text: `${n}. ${taipeiParts( st.eta as string ).t}　${o?.category ?? ''}｜${o?.district ?? ''}` });
+      lines.push( `${n}. ${taipeiParts( st.eta as string ).t}　${o?.category ?? ''}｜${o?.district ?? ''}` );
       // 案主前一晚 21:00 前填的補充資訊（C-11）：只附最新一則
       if ( o?.customer_note ) {
-        lines.push({ text: `　案主補充：${o.customer_note}`, small: true });
+        lines.push({ text: `　案主補充：${o.customer_note}`, sub: true });
       }
     } else {
-      lines.push({ text: `${taipeiParts( st.start as string ).t}–${taipeiParts( st.end as string ).t}　私人行程`, small: true });
+      lines.push({ text: `${taipeiParts( st.start as string ).t}–${taipeiParts( st.end as string ).t}　私人行程`, sub: true });
     }
   }
   const day = dayText( `${date}T12:00:00+08:00` );
-  const title = day.startsWith( '明天' ) ? '明日路線已排好' : `${day} 路線已更新`;
-  return simpleFlex( `${title}：共 ${n} 站`, [
-    { text: title, bold: true },
-    { text: `${day}共 ${n} 站${departSec === null ? '' : `，建議 ${hhmmOfSec( departSec )} 出發`}` },
-    ...lines,
-    ...( failed ? [{ text: `另有 ${failed} 張單排不進路線，平台會聯絡你處理。` }] : []),
-    { text: '時間是預計抵達時間（已含交通與停車緩衝）。打開路線頁看地址、照片、補充說明與導航。', small: true },
-  ], { label: '查看路線', path: `/master/route?date=${date}`, primary: true });
+  const kicker = day.startsWith( '明天' ) ? '明日路線已排好' : `${day} 路線已更新`;
+  return card({
+    alt: `${kicker}：共 ${n} 站`,
+    kicker,
+    title: `${day}共 ${n} 站`,
+    lines: [
+      ...( departSec === null ? [] : [ `建議 ${hhmmOfSec( departSec )} 出發` ]),
+      ...lines,
+      ...( failed ? [ `另有 ${failed} 張單排不進路線，平台會聯絡你處理。` ] : []),
+    ],
+    notes: [ '時間是預計抵達時間（已含交通與停車緩衝）。打開路線頁看地址、照片、補充說明與導航。' ],
+    button: { label: '查看路線', path: `/master/route?date=${date}` },
+  });
 }
 
 // 完工（C-09）
 function completedFlex( orderId: string ): LineMessage {
-  return simpleFlex( '師傅已完工，預授權已取消', [
-    { text: '師傅已完工', bold: true },
-    { text: '施工費請直接支付給師傅；$300 預授權已取消，額度釋放時間依發卡銀行而定。' },
-    { text: '謝謝您使用水電預約小幫手！', small: true },
-  ], { label: '查看預約', path: `/orders/${orderId}` });
+  return card({
+    alt: '師傅已完工，預授權已取消',
+    kicker: '師傅已完工', title: '施工費請直接支付給師傅',
+    lines: [ '$300 預授權已取消，額度釋放時間依發卡銀行而定。' ],
+    notes: [ '謝謝您使用水電預約小幫手！' ],
+    button: { label: '查看預約', path: `/orders/${orderId}` },
+  });
 }

@@ -143,25 +143,27 @@ export default function StepConfirm() {
             排程後通知，請依整個時段安排請假或空閒時間。
           </li>
           <li>
-            <strong>取消：</strong>預約日前一晚 21:00 前取消免費；21:00 後（含當天）取消收取 ${ PREAUTH_AMOUNT }。
+            <strong>取消：</strong>預約日<strong>前一晚 21:00</strong> 前取消免費；<strong>21:00 後</strong>（含當天）
+            <strong>取消收取 ${ PREAUTH_AMOUNT }</strong>。
           </li>
           <li>
-            <strong>聯絡不到：</strong>師傅到場後聯絡不到您，視同取消並收取 ${ PREAUTH_AMOUNT }
-            出車費（不論原因，因為師傅已經出車）。
+            <strong>聯絡不到：</strong>師傅到場後聯絡不到您，視同取消並<strong>收取 ${ PREAUTH_AMOUNT } 出車費</strong>
+            （不論原因，因為師傅已經出車）。
           </li>
           <li>
-            <strong>到場估價不施工：</strong>師傅到場報價後您決定不施工，不收 ${ PREAUTH_AMOUNT }；出車費由師傅現場向您收取（金額由師傅決定），{ '' }
-            另收平台費 ${ PLATFORM_FEE }{ PLATFORM_FEE === 0 && '（測試期間免收）' }。
+            <strong>到場估價不施工：</strong>師傅到場報價後您決定不施工，<strong>不收 ${ PREAUTH_AMOUNT }</strong>；{ '' }
+            出車費由師傅現場向您收取（金額由師傅決定），{ '' }
+            <strong>另收媒合完成費 ${ PLATFORM_FEE }</strong>{ PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>
           <li>
             <strong>師傅無法前往：</strong>我們會通知您選擇撤單或改期，不收任何費用；若在預約時段開始前未回覆，視同撤單，預授權立即解除。
           </li>
           <li>
-            <strong>現場加做：</strong>師傅後面可能還有其他預約，現場臨時加做的項目，師傅可能需要請您另外預約；
+            <strong>現場加做：</strong>師傅後面可能還有其他預約，現場臨時加做的項目，師傅可能需要請您另外預約；{ '' }
             想一起處理的問題請寫在問題描述裡。
           </li>
           <li>
-            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${ PLATFORM_FEE }
+            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；媒合完成費 ${ PLATFORM_FEE }
             { PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>
           <li>

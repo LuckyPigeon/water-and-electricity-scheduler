@@ -40,7 +40,7 @@ create type public.payment_status as enum (
   'unauthorized',      -- 未授權
   'authorized',        -- 已授權 $300
   'captured',          -- 已請款 $300（取消／失聯）
-  'settled'            -- 已取消授權＋收取平台費（封測 $0）
+  'settled'            -- 已取消授權＋收取媒合完成費（封測 $0）
 );
 
 create type public.cancel_type as enum (
@@ -457,7 +457,7 @@ create policy media_delete_own on storage.objects for delete to authenticated
 --                   scheduled 已排程 / departed 已出發 / arrived 已抵達 /
 --                   in_progress 施工中 / completed 已完工 / cancelled 已取消
 --   payment_status: unauthorized 未授權 / authorized 已授權 $300 /
---                   captured 已請款 $300 / settled 已取消授權＋收取平台費
+--                   captured 已請款 $300 / settled 已取消授權＋收取媒合完成費
 --   cancel_type:    legit 正當 / suspicious 可疑 / customer_unreachable 案主失聯 /
 --                   master_cancelled 師傅取消
 --   service_domain: water 水 / electric 電 / both 皆可
