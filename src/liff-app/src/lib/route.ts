@@ -44,8 +44,9 @@ export const startWork = ( orderId: string ) =>
   invoke<{ outcome: StartOutcome }>({ action: 'start', order_id: orderId });
 
 export type CompleteOutcome = 'completed' | 'already' | 'not_started' | 'not_allowed';
-export const completeWork = ( orderId: string, amount: number | null ) =>
-  invoke<{ outcome: CompleteOutcome }>({ action: 'complete', order_id: orderId, amount });
+// estimateOnly：只估價，未施工（到場報價、案主不接受）；金流與一般完工相同
+export const completeWork = ( orderId: string, amount: number | null, estimateOnly = false ) =>
+  invoke<{ outcome: CompleteOutcome }>({ action: 'complete', order_id: orderId, amount, estimate_only: estimateOnly });
 
 export const START_TEXT: Record<StartOutcome, string> = {
   started: '已開始施工。',

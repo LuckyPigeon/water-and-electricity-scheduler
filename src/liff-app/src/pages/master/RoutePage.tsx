@@ -1,7 +1,7 @@
 // 師傅當日路線 /master/route?date=YYYY-MM-DD（M-06、M-07）
 // - 前一晚 21:00 後排好的路線（daily_routes）：順序、預計抵達時間、建議出發時間、私人行程
 // - 每站：地址、照片／影片、房屋資訊、案主補充資訊、我的說明、導航
-// - 開始施工（只能預約當天；管理者測試帳號可提前）→ 完工（可選填實收金額，僅紀錄）
+// - 開始施工（只能預約當天；管理者測試帳號可提前）→ 完工（可選填實收金額，僅紀錄；可勾「只估價，未施工」）
 // - 還沒排程（21:00 前）或排不進路線的單，列在下面
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -40,13 +40,14 @@ interface Order {
   eta: string | null;
   started_at: string | null;
   completed_at: string | null;
+  estimate_only: boolean;
   route_failed_at: string | null;
   master_cancelled_at: string | null;
 }
 
 const ORDER_COLS = 'id, category, district, address, lat, lng, property_info, media_paths, customer_note, master_note, ' +
   'slot_note, intake_answers, description, slot_start, slot_end, estimated_duration, default_duration, status, eta, started_at, completed_at, route_failed_at, ' +
-  'master_cancelled_at';
+  'master_cancelled_at, estimate_only';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export default function RoutePage() {
@@ -187,6 +188,7 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
   const [ msg, setMsg ] = useState<string>();
   const [ amount, setAmount ] = useState( '' );
   const [ confirmDone, setConfirmDone ] = useState( false );
+  const [ estimateOnly, setEstimateOnly ] = useState( false );
   const cancelled = o.status === 'cancelled';
   const canStart = [ 'accepted', 'scheduled', 'departed', 'arrived' ].includes( o.status ) && !o.master_cancelled_at;
 
@@ -211,7 +213,9 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
           { eta ? `預計 ${hhmm( eta )} 抵達` : slotText( o.slot_start, o.slot_end )}
         </strong>
         <span className={ `status-tag s-${o.status}` } style={{ flexShrink: 0 }}>
-          { cancelled ? '案主已取消' : o.status === 'completed' ? '已完工' : o.status === 'in_progress' ? '施工中' : '待施工' }
+          { cancelled ? '案主已取消'
+            : o.status === 'completed' ? ( o.estimate_only ? '只估價，未施工' : '已完工' )
+              : o.status === 'in_progress' ? '施工中' : '待施工' }
         </span>
       </div>
       { o.slot_note && !cancelled && (
@@ -269,15 +273,25 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
       { o.status === 'in_progress' && (
         confirmDone ? (
           <div className="card">
-            <label>實收施工費（選填，只做紀錄）</label>
-            <input className="input" type="number" inputMode="numeric" min={ 0 } value={ amount } placeholder="例：1200"
+            <label className="agree">
+              <input type="checkbox" checked={ estimateOnly } onChange={( e ) => setEstimateOnly( e.target.checked )} />
+              <span>只估價，未施工（到場報價，案主不接受）</span>
+            </label>
+            <label>{ estimateOnly ? '實收出車費（選填，只做紀錄）' : '實收施工費（選填，只做紀錄）' }</label>
+            <input className="input" type="number" inputMode="numeric" min={ 0 } value={ amount }
+              placeholder={ estimateOnly ? '例：500' : '例：1200' }
               onChange={( e ) => setAmount( e.target.value )} />
-            <p className="muted small">施工費由你直接向案主收取，平台不經手。</p>
+            <p className="muted small">
+              { estimateOnly
+                ? '出車費由你直接向案主收取，平台不經手；案主的 $300 一樣解除、不收。'
+                : '施工費由你直接向案主收取，平台不經手。' }
+            </p>
             <div className="pick-row">
               <button type="button" className="btn" disabled={ busy } onClick={() => setConfirmDone( false )}>返回</button>
               <button type="button" className="btn primary" disabled={ busy }
-                onClick={() => run( async () => COMPLETE_TEXT[( await completeWork( o.id, amount === '' ? null : Number( amount ))).outcome ])}>
-                { busy ? '送出中…' : '確定完工' }
+                onClick={() => run( async () => COMPLETE_TEXT[( await completeWork(
+                  o.id, amount === '' ? null : Number( amount ), estimateOnly )).outcome ])}>
+                { busy ? '送出中…' : estimateOnly ? '確定完工（只估價）' : '確定完工' }
               </button>
             </div>
           </div>

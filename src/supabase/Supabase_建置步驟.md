@@ -144,6 +144,7 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `012_no_master_cancel.sql` | 跑過 011 之後、**新版 Edge Function `dispatch` 部署後緊接著**執行（順序見 `functions/dispatch/README.md`「W4 部署」） | 「沒有師傅能接」改為立即取消（10/19 決定，取代 010 的平台協助安排 12 小時）。改 `mark_needs_reschedule`：改時段也沒有師傅能接 → 直接取消、解除預授權（`cancel_reason`：沒有師傅能接（系統自動取消））；刪除 `no_master_recheck`；`auto_cancel_unanswered` 拿掉 `no_master_until` 分支（回傳欄位改了，先刪再建）；檔案最後的一次性清理：部署當下還在平台協助中的訂單一併取消、解除預授權、撤回派單（不留函式；查詢結果列出取消了哪些單，重跑為 0 筆；案主不會自動收到推播）。`dispatch_settings.no_master_grace_min`、`orders.no_master_until` 欄位保留不用 |
 | `013_slot_note_and_notes.sql` | 跑過 012 之後；**先在開發環境**跑，與新版 Edge Function `dispatch`、前端一起上（前端送出時段備註前要先跑本檔） | 第二層：時段備註 `orders.slot_note`（限 50 字）、補充資訊加 `customer_note_at`（觸發器自動記下修改時間）、`customer_note`／`master_note` 限 100 字（舊資料不檢查）；`route_payload` 多帶時段備註與前一晚 21:00 前填的補充資訊（附在明日路線推播）、`route_save` 推播多帶 `has_slot_note`（預計抵達推播加一句備註僅供參考）。可重複執行 |
 | `014_guidance_price_calendar_hints.sql` | 跑過 013 之後；**先在開發環境**跑，與前端一起上（前端送出 `intake_answers` 前要先跑本檔） | 第二層：下單引導選擇題答案 `orders.intake_answers`；`category_defaults` 加行情價欄位 `price_ranges`／`price_onsite`／`price_note`／`price_as_of` 並填入《封測問題整理》附錄的數字（重跑會用本檔數字覆蓋，之後改數字直接改資料表即可）；政府辦公日曆 `gov_calendar`、匯入暫存表 `gov_calendar_raw`、`gov_calendar_import()`（匯入流程見下方「政府辦公日曆匯入」）；提示紀錄 `hint_events`（聯絡方式、關鍵字提示，只有管理者讀得到）。可重複執行 |
+| `015_estimate_only.sql` | 跑過 014 之後；**先在開發環境**跑，再部署新版 Edge Function `dispatch`，與前端一起上（順序見 `functions/dispatch/README.md`「L2 第二包部署」） | 第二層：完工可勾「只估價，未施工」。`orders.estimate_only`（預設 false）；`order_complete` 多一個參數 `p_estimate_only`（放最後，舊簽名先刪再建、重設權限：只有 service_role 能呼叫）；檢視 `estimate_only_by_category`（依分類算只估價比例，第八章指標；只在 SQL Editor 查，前端讀不到）。**完工統計、施工時間校正、各領域完成量之後一律排除 `estimate_only`**。可重複執行；跑過 015 之後不要再重跑 011（會把舊的 `order_complete` 建回來，萬一重跑了再跑一次 015） |
 
 **W4 檢查：**
 ```sql
@@ -191,7 +192,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
    - 在開發用 Login channel 新建 LIFF：Scope `openid`、`profile`；Endpoint URL 填 `dev` 分支部署網址
    - 自己和測試帳號加開發用官方帳號為好友（不然收不到開發環境的推播）
 2. **Supabase 新專案**：照第 1 節建立，Security 三項設定與正式相同（Enable Data API ✅、Automatically expose new tables ✅、Enable automatic RLS ✅）；Auth 照 `functions/line-login/README.md` 第 3 節
-3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013` → `014`
+3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013` → `014` → `015`
    - `004`、`006` 已併入 `002`、`003`；`009`、`010` 已併入 `007`，不用跑
    - `008` 貼上後，把專案網址換成開發專案的、`<CRON_SECRET>` 換成開發用的值再執行（repo 裡的檔案不要改）
    - `012` 最後的一次性清理在新專案是 0 筆，正常
@@ -233,6 +234,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 - **下單檢查**（`check_booking()` ＋ trigger，新增訂單或改期時自動執行）：行政區要開放中；時段必須剛好是三段之一；最早只能訂明天；每晚 19:00 後不開放隔天（10/11 由 21:00 改為 19:00，見 006）；只能訂 7 天內（預授權有效天數，待 TapPay 確認）。前端也可 `supabase.rpc('check_booking', …)` 先預檢，回傳 null 代表可下單，否則是可直接顯示的中文錯誤訊息
 - **不做「師傅時段重疊」限制**：`slot_start`～`slot_end` 是案主可接受的時段，不是實際施工時間；同一師傅可在同時段接多張順路單，交通來不來得及交給派單邏輯判斷
 - `orders` 已含計畫第三章所有欄位：房屋資訊 `property_info`、當天進度（出發／晚到／抵達／失聯）、開工完工打卡、師傅無法前往（`master_cancelled_at`、`master_cancel_reason`）、取消標記（`cancel_type`：正當／可疑／案主失聯／師傅取消）
+- **`orders.estimate_only`**（015）：完工時勾「只估價，未施工」。狀態一樣是 `completed`、金流相同；完工統計、施工時間校正（第八章「預估 vs 實際」）、各領域完成量（`category_defaults.domain`）**一律加 `and not estimate_only`**；`recorded_amount` 在只估價的單是出車費
 
 ## 權限設計
 - 前端只能**讀資料**、**新增訂單**（只能填分類、地址、房屋資訊、時段、照片等欄位）、改自己的設定／時段／私人行程、改自己訂單的**案主補充資訊**

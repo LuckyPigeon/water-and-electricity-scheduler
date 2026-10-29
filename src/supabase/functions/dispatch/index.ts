@@ -127,7 +127,7 @@ Deno.serve( async ( req: Request ) => {
       case 'start':
         return json( await startWork( user, uuid( body.order_id )));
       case 'complete':
-        return json( await completeWork( user, uuid( body.order_id ), body.amount ));
+        return json( await completeWork( user, uuid( body.order_id ), body.amount, body.estimate_only === true ));
       case 'cancel':
         return json( await cancelOrder( user, uuid( body.order_id ), body ));
       case 'schedule':
@@ -380,7 +380,8 @@ async function startWork( user: Me, orderId: string ) {
   });
 }
 
-async function completeWork( user: Me, orderId: string, amountRaw: unknown ) {
+// estimateOnly：師傅勾「只估價，未施工」（到場報價、案主不接受）；金流與一般完工相同，推播改用只估價的文字
+async function completeWork( user: Me, orderId: string, amountRaw: unknown, estimateOnly: boolean ) {
   let amount: number | null = null;
   if ( amountRaw !== undefined && amountRaw !== null && amountRaw !== '' ) {
     amount = Math.round( Number( amountRaw ));
@@ -389,10 +390,10 @@ async function completeWork( user: Me, orderId: string, amountRaw: unknown ) {
     }
   }
   const r = await rpc<{ outcome: string; customer_line_user_id?: string }>( 'order_complete', {
-    p_order_id: orderId, p_master: user.id, p_amount: amount,
+    p_order_id: orderId, p_master: user.id, p_amount: amount, p_estimate_only: estimateOnly,
   });
   if ( r.outcome === 'completed' && r.customer_line_user_id ) {
-    await push( r.customer_line_user_id, [ completedFlex( orderId )]);
+    await push( r.customer_line_user_id, [ estimateOnly ? estimateOnlyFlex( orderId ) : completedFlex( orderId )]);
   }
   return { outcome: r.outcome };
 }
@@ -1197,6 +1198,20 @@ function completedFlex( orderId: string ): LineMessage {
     kicker: '師傅已完工', title: '施工費請直接支付給師傅',
     lines: [ '$300 預授權已取消，額度釋放時間依發卡銀行而定。' ],
     notes: [ '謝謝您使用水電預約小幫手！' ],
+    button: { label: '查看預約', path: `/orders/${orderId}` },
+  });
+}
+
+// 只估價，未施工：出車費由師傅現場收（平台不知道收了沒，所以寫「請直接支付」）；$300 一樣解除、不收
+function estimateOnlyFlex( orderId: string ): LineMessage {
+  return card({
+    alt: '師傅已到場估價，這次未施工',
+    kicker: '師傅已到場估價', title: '這次未施工',
+    lines: [
+      '出車費請直接支付給師傅，金額以師傅現場說明為準。',
+      '$300 預授權已取消，額度釋放時間依發卡銀行而定。',
+    ],
+    notes: [ '之後想施工，可以再次預約。' ],
     button: { label: '查看預約', path: `/orders/${orderId}` },
   });
 }

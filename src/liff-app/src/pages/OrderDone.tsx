@@ -1,5 +1,5 @@
 // 預約完成頁／預約內容：/orders/:id
-// 已排程後顯示預計抵達時間（C-07）、完工後顯示預授權已解除（C-09）、可取消（C-08）
+// 已排程後顯示預計抵達時間（C-07）、完工後顯示預授權已解除（C-09；只估價，未施工另有文字）、可取消（C-08）
 // 補充資訊（C-11）：給師傅的現場資訊、回覆師傅的問題；頁面下方有 $300 的常見問題（C-05）
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -25,6 +25,7 @@ interface OrderRow {
   slot_note: string | null;
   master_note: string | null;
   customer_note: string | null;
+  estimate_only: boolean;
 }
 
 const STATUS_TITLE: Record<string, string> = {
@@ -37,6 +38,7 @@ const STATUS_TITLE: Record<string, string> = {
   in_progress: '施工中',
   cancelled: '預約已取消',
   completed: '已完工',
+  estimate_only: '已估價，未施工',
 };
 const STATUS_TEXT: Record<string, string> = {
   pending_dispatch: '系統正在為您媒合師傅，師傅接單後會用 LINE 通知您。',
@@ -44,6 +46,7 @@ const STATUS_TEXT: Record<string, string> = {
   accepted: '師傅會在您選的時段內抵達，確切時間會在前一晚 21:00 後通知您。',
   in_progress: '師傅施工中。',
   completed: '施工費請直接支付給師傅；預授權已取消，額度釋放時間依發卡銀行而定。',
+  estimate_only: '師傅已到場估價，這次未施工。出車費請直接支付給師傅；預授權已取消，額度釋放時間依發卡銀行而定。',
   cancelled: '這筆預約已取消。',
 };
 const CANCELLABLE = [ 'pending_dispatch', 'dispatched', 'accepted', 'scheduled', 'departed', 'arrived', 'in_progress' ];
@@ -68,7 +71,7 @@ export default function OrderDone() {
     supabase
       .from( 'orders' )
       // 欄位清單寫成同一個字串，supabase-js 才推得出型別
-      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee, slot_note, master_note, customer_note' )
+      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee, slot_note, master_note, customer_note, estimate_only' )
       .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
@@ -118,6 +121,12 @@ export default function OrderDone() {
     );
   }
 
+  // 只估價，未施工（M-07）：狀態一樣是 completed，標題、說明、預授權欄改用只估價的文字
+  const statusKey = order.status === 'completed' && order.estimate_only ? 'estimate_only' : order.status;
+  const paymentText = order.payment_status === 'settled' && order.estimate_only
+    ? '已解除（只估價）'
+    : PAYMENT_TEXT[ order.payment_status ] ?? order.payment_status;
+
   return (
     <div className="page">
       { order.needs_reschedule_at && order.status === 'pending_dispatch' ? (
@@ -129,14 +138,14 @@ export default function OrderDone() {
       ) : (
         <>
           <div className="done-icon">{ order.status === 'cancelled' ? '✕' : '✓' }</div>
-          <h1 className="center-text">{ STATUS_TITLE[ order.status ] ?? '預約已送出' }</h1>
+          <h1 className="center-text">{ STATUS_TITLE[ statusKey ] ?? '預約已送出' }</h1>
           { order.eta && order.status !== 'cancelled' && order.status !== 'completed' ? (
             <p className="center-text">
               師傅<strong>預計 { hhmm( order.eta )} 左右</strong>抵達
               <br /><span className="muted small">保證在您選的時段內；實際時間可能因前一站施工或路況前後調整。</span>
             </p>
           ) : (
-            <p className="center-text muted">{ STATUS_TEXT[ order.status ] ?? '' }</p>
+            <p className="center-text muted">{ STATUS_TEXT[ statusKey ] ?? '' }</p>
           )}
         </>
       )}
@@ -164,7 +173,7 @@ export default function OrderDone() {
         )}
         <div className="summary-row">
           <span className="muted">預授權</span>
-          <span>{ PAYMENT_TEXT[ order.payment_status ] ?? order.payment_status }</span>
+          <span>{ paymentText }</span>
         </div>
         <div className="summary-row">
           <span className="muted">訂單編號</span>

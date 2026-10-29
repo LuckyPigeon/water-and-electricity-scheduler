@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import { orsSelftest } from '../../lib/dispatch';
-import { minutesSince, OFFER_RESPONSE_LABEL, ORDER_STATUS_LABEL, shortTime, slotText } from '../../lib/format';
+import { minutesSince, OFFER_RESPONSE_LABEL, orderStatusLabel, shortTime, slotText } from '../../lib/format';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
 
@@ -42,6 +42,7 @@ interface Order {
   cancel_reason: string | null;
   master_cancelled_at: string | null;
   master_cancel_reason: string | null;
+  estimate_only: boolean;
   dispatch_offers: Offer[];
   dispatch_trials: Trial[];
 }
@@ -69,7 +70,7 @@ export default function AdminDispatch() {
     const [ o, u ] = await Promise.all([
       supabase.from( 'orders' )
         .select( 'id, category, district, slot_start, slot_end, status, created_at, assigned_master_id, ' +
-          'needs_reschedule_at, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, ' +
+          'needs_reschedule_at, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, estimate_only, ' +
           'dispatch_offers(master_id, offered_at, response, responded_at, deadline_at, close_note), ' +
           'dispatch_trials(master_id, estimated_ok, ors_ok, outcome, duration_used, created_at)' )
         .gte( 'slot_end', since )
@@ -138,7 +139,7 @@ export default function AdminDispatch() {
           <section key={ o.id } className="card admin-order">
             <div className="admin-head">
               <strong>{ catName( o.category )}｜{ o.district }</strong>
-              <span className={ `status-tag s-${o.status}` }>{ ORDER_STATUS_LABEL[ o.status ] ?? o.status }</span>
+              <span className={ `status-tag s-${o.status}` }>{ orderStatusLabel( o )}</span>
             </div>
             <div className="small">{ slotText( o.slot_start, o.slot_end )}　#{ o.id.slice( 0, 8 ).toUpperCase()}</div>
             <div className="small muted">下單 { shortTime( o.created_at )}

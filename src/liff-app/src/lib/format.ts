@@ -100,6 +100,14 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
   cancelled: '已取消',
 };
 
+// 訂單狀態文字；完工時勾了「只估價，未施工」（M-07）的單，狀態一樣是 completed，另外標示
+export function orderStatusLabel( o: { status: string; estimate_only?: boolean | null }) {
+  if ( o.status === 'completed' && o.estimate_only ) {
+    return '只估價';
+  }
+  return ORDER_STATUS_LABEL[ o.status ] ?? o.status;
+}
+
 export const OFFER_RESPONSE_LABEL: Record<string, string> = {
   pending: '等待回應',
   accepted: '接單',

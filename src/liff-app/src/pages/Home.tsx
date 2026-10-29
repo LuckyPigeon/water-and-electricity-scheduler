@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { liff } from '../lib/auth';
-import { ORDER_STATUS_LABEL, slotText } from '../lib/format';
+import { orderStatusLabel, slotText } from '../lib/format';
 import { supabase } from '../lib/supabase';
 
 const ROLE_LABEL = { customer: '案主', master: '師傅', admin: '管理者' } as const;
@@ -13,6 +13,7 @@ interface MyOrder {
   slot_end: string;
   status: string;
   needs_reschedule_at: string | null;
+  estimate_only: boolean;
 }
 
 export default function Home() {
@@ -28,7 +29,7 @@ export default function Home() {
     // 我的預約：最近 10 筆（取消、查看抵達時間都從這裡進）
     supabase
       .from( 'orders' )
-      .select( 'id, slot_start, slot_end, status, needs_reschedule_at' )
+      .select( 'id, slot_start, slot_end, status, needs_reschedule_at, estimate_only' )
       .eq( 'customer_id', me.id )
       .order( 'slot_start', { ascending: false })
       .limit( 10 )
@@ -63,7 +64,7 @@ export default function Home() {
                   <div>
                     <div className="small">{ slotText( o.slot_start, o.slot_end )}</div>
                     <div className="small muted">
-                      { o.needs_reschedule_at && o.status === 'pending_dispatch' ? '請改選時段' : ORDER_STATUS_LABEL[ o.status ] ?? o.status }
+                      { o.needs_reschedule_at && o.status === 'pending_dispatch' ? '請改選時段' : orderStatusLabel( o )}
                     </div>
                   </div>
                   <span aria-hidden>›</span>

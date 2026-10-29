@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
-import { dateLabel, dayRange, hhmm, ORDER_STATUS_LABEL, shortTime, slotText, taipeiDate } from '../../lib/format';
+import { dateLabel, dayRange, hhmm, orderStatusLabel, shortTime, slotText, taipeiDate } from '../../lib/format';
 import { useCategories } from '../../lib/refData';
 import { orsStress, ROUTE_COLS, scheduleDate, type DailyRoute } from '../../lib/route';
 import { supabase } from '../../lib/supabase';
@@ -25,6 +25,7 @@ interface Order {
   route_failed_at: string | null;
   route_failed_note: string | null;
   master_cancelled_at: string | null;
+  estimate_only: boolean;
 }
 
 export default function AdminRoutes() {
@@ -50,7 +51,7 @@ export default function AdminRoutes() {
     const [ o, r, u ] = await Promise.all([
       supabase.from( 'orders' )
         .select( 'id, category, district, address, slot_start, slot_end, status, assigned_master_id, eta, eta_notified_at, ' +
-          'route_failed_at, route_failed_note, master_cancelled_at' )
+          'route_failed_at, route_failed_note, master_cancelled_at, estimate_only' )
         .gte( 'slot_start', from ).lt( 'slot_start', to ).not( 'assigned_master_id', 'is', null )
         .in( 'status', [ 'accepted', 'scheduled', 'departed', 'arrived', 'in_progress', 'completed', 'cancelled' ])
         .order( 'slot_start' ),
@@ -165,7 +166,7 @@ export default function AdminRoutes() {
                     <td>{ o.eta ? hhmm( o.eta ) : '—' }{ o.eta && !o.eta_notified_at ? '（未推播）' : '' }</td>
                     <td>
                       { o.route_failed_at && o.status === 'accepted' ? '排不進'
-                        : o.master_cancelled_at ? '無法前往' : ORDER_STATUS_LABEL[ o.status ] ?? o.status }
+                        : o.master_cancelled_at ? '無法前往' : orderStatusLabel( o )}
                     </td>
                     <td>{ catName( o.category )}｜{ o.district }</td>
                   </tr>
