@@ -95,6 +95,72 @@ select order_id, action, amount, created_at from payment_events order by created
 select status_code, content::text from net._http_response order by created desc limit 3;            -- tick 回傳的 routed
 ```
 
+## L2 第一包部署（文字與提示類）
+
+1. **SQL Editor**（開發用 Supabase）依序跑：`013_slot_note_and_notes.sql` → `014_guidance_price_calendar_hints.sql` → `tools/gov_calendar_2026_2027.sql`（三份都可重複執行；最後一份回傳 2026｜365｜120｜0、2027｜365｜121｜0）
+2. **Edge Functions → dispatch → Code**：換成新版 `index.ts` → Deploy（Secrets 不用改，Verify JWT 維持關閉）
+3. 前端：`dev` 已推上 GitHub，Netlify 自動部署，不用另外處理
+4. 檢查：
+   ```sql
+   select column_name from information_schema.columns
+    where table_name = 'orders' and column_name in ('slot_note','customer_note_at','intake_answers');  -- 3 筆
+   select code, price_ranges, price_onsite, price_note, price_as_of from category_defaults order by sort_order;  -- 8 筆都有行情價
+   select count(*) from gov_calendar;                                                                   -- 730
+   ```
+
+> **順序注意：** 前端已經會讀寫新欄位，沒跑 `013`、`014` 時開發站下單會失敗（「建立訂單失敗」）、接單頁載入失敗。
+
+## L2 第一包測試步驟（對照 User Stories C-01、C-04、C-05、C-07、C-11、M-03、M-04、M-06）
+
+準備：案主帳號、管理者帳號（同時是師傅），同 W4。開發用 LIFF：`https://liff.line.me/2012154959-3KivETBo`。
+
+**A. 案主下單（C-01、C-04、C-05）**
+
+1. 第 1 步選「馬桶」→ 出現「問題是？」四個選項；不選直接按下一步 → 提示要回答。選「堵塞」→ 行情價只剩「堵塞 約 $2,000～3,000」；改選「整個更換」→ 變成另一行；選「不確定」→ 兩行都顯示
+2. 換成「熱水器」「跳電／配電」各看一次（兩題）；「燈具」「插座／開關」沒有題目，只有行情價；「排水堵塞」有「馬桶堵塞請選『馬桶』」
+3. 描述打「整間浴室水管重拉」→ 描述欄下方出現「這可能需要師傅到場評估…」；刪掉後提示消失；打「水龍頭、馬桶、插座都要修」也會出現。照樣按下一步不會被擋
+4. 建物類型選「公寓」，時段頁：
+   - 選**平日晚上** → 「部分師傅晚上會加收費用…」＋「請確認社區規定的施工時間」
+   - 選**週六** → 「這天是假日（週六）：…12:00～14:00 不能使用電鑽…管委會…」
+   - 日期旁標假日名稱：7 天內剛好沒有國定假日時，先在 SQL Editor 暫時改一天，測完改回：
+     ```sql
+     update gov_calendar set is_holiday = true, name = '測試假日' where day = '2026-11-04';   -- 換成 7 天內的某個平日
+     -- 測完：update gov_calendar set is_holiday = false, name = null where day = '2026-11-04';
+     ```
+     → 那天日期下方顯示「測試假日」，選那天的時段出現「這天是假日（測試假日）」
+5. 時段備註打「19:00 後才有空」→ 下方寫「僅供師傅參考…」；再打「0912345678」→ 出現聯絡方式提示，但照樣能按下一步；最多 50 字
+6. 確認頁：「出車保障 $300」→ 點「這是什麼？」展開；規則清單有「到場估價不施工」「晚上與假日」；摘要有選擇題答案與時段備註；頁面最下面有 5 題常見問題；按鈕是「同意規則，送出預約（暫時保留 $300）」
+7. 送出 → 預約內容頁顯示時段備註（僅供師傅參考），下方有常見問題
+
+**B. 師傅接單（M-03、M-04）**
+
+1. 管理者帳號打開派單 → 看得到選擇題答案、時段備註；點 ⓘ 展開說明（兩種情況）→ 再點或點旁邊收起
+2. 補充說明打「請問熱水器型號？」（最多 100 字）；打「加我 line」→ 出現聯絡方式提示，仍可接單
+3. 接單 → 案主收到「已有師傅接單」卡片：有師傅的補充說明＋「查看預約、回覆師傅」按鈕（沒寫補充說明的單照舊是純文字）
+
+**C. 案主回覆補充資訊（C-11）**
+
+1. 按推播按鈕進預約內容頁 → 看到「師傅的補充說明」與「補充資訊給師傅」，提示「請在預約日前一晚 21:00 前回覆」
+2. 填「型號 XX-123，請按 5 樓」→ 儲存 →「已儲存」；內容沒改時按鈕不能按；最多 100 字；打電話號碼會出現提示，仍可儲存
+
+**D. 排程推播與路線頁（C-07、C-11、M-06）**
+
+1. 後台「排程」→ 選明天 →「重跑排程」
+   - 師傅「明日路線已排好」：那一站下面有「案主補充：型號 XX-123…」
+   - 案主「明日抵達時間」：多一句「您的備註已提供給師傅參考，抵達時間仍以時段為準。」（沒填時段備註的單沒有這句）
+2. 路線頁：那一站預計時間下方有「⚠ 案主備註：19:00 後才有空」與 ⓘ（說明系統排程沒考慮備註）；也看得到選擇題答案、問題描述、案主補充
+
+**E. 提示紀錄**
+
+```sql
+select order_id, user_id, kind, field, still_present, created_at from hint_events order by created_at desc;
+```
+A3（keyword／description）、A5（contact／slot_note）、B2（contact／master_note）、C2（contact／customer_note）各一筆；提示出現過、送出前刪掉的那筆 `still_present` 為 false
+
+**F. 要等到晚上 21:00 以後**
+
+1. 21:00 **後**案主改補充資訊 → 管理者「重跑排程」→ 師傅的路線推播**不會**有新內容（還是 21:00 前那則；21:00 前沒填就沒有），但路線頁看得到最新內容
+
 ## ORS 自我測試（W3 第一件事）
 
 > **10/15 已測：** `speed_factor` 與 `matrix` 都成功，排出相同結果，代表 `speed_factor` 確實生效 → 不用設 `ORS_TRAVEL_MODE`。之後換 ORS key 或 ORS 改版時可再跑一次確認。
