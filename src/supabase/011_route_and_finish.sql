@@ -6,7 +6,7 @@
 --   - 排進去的單 → 已排程（scheduled），記確切（預計）抵達時間 eta；排不進的單記 route_failed_at，留在已接單，
 --     推播管理者手動處理（L1；L2 起觸發師傅無法前往流程）
 --   - 過了 21:00 截止，師傅點舊通知也不能再接隔天的單（避免排程後又多一張沒排進路線的單）
---   - 開始施工只能在預約當天按（管理者測試帳號可以提前）；完工立即解除預授權、收平台費（MVP／封測 $0）
+--   - 開始施工只能在預約當天按（管理者測試帳號可以提前）；完工立即解除預授權、收媒合完成費（MVP／封測 $0）
 --   - 案主取消：原因必填；只有「師傅已接單」且已過前一晚 21:00 才收 $300，其他一律免費（10/16 決定）
 --   - 後台：取消列表與異常旗標、標記取消類型與應補償師傅金額
 --
@@ -32,10 +32,10 @@ alter table public.daily_routes add column if not exists notified_at      timest
 
 alter table public.dispatch_settings add column if not exists cancel_free_until time not null default '21:00';  -- 前一晚幾點前取消免費
 alter table public.dispatch_settings add column if not exists cancel_fee        int  not null default 300;      -- 取消費（＝預授權）
-alter table public.dispatch_settings add column if not exists platform_fee      int  not null default 0;        -- 平台費（MVP／封測 $0）
+alter table public.dispatch_settings add column if not exists platform_fee      int  not null default 0;        -- 媒合完成費（MVP／封測 $0）
 
 -- =====================================================================
--- 2. 假金流：請款（取消費）、收平台費
+-- 2. 假金流：請款（取消費）、收媒合完成費
 -- =====================================================================
 create or replace function public.mock_capture(p_order_id uuid, p_amount int)
 returns void language plpgsql security definer set search_path = public as $$
@@ -48,7 +48,7 @@ begin
   end if;
 end $$;
 
--- 完工：先 void 預授權，再收平台費（金額 0 也留一筆紀錄，狀態與正式版相同）
+-- 完工：先 void 預授權，再收媒合完成費（金額 0 也留一筆紀錄，狀態與正式版相同）
 create or replace function public.mock_charge(p_order_id uuid, p_fee int)
 returns void language plpgsql security definer set search_path = public as $$
 begin

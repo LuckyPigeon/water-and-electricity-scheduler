@@ -153,7 +153,7 @@ export default function StepConfirm() {
           <li>
             <strong>到場估價不施工：</strong>師傅到場報價後您決定不施工，<strong>不收 ${ PREAUTH_AMOUNT }</strong>；{ '' }
             出車費由師傅現場向您收取（金額由師傅決定），{ '' }
-            <strong>另收平台費 ${ PLATFORM_FEE }</strong>{ PLATFORM_FEE === 0 && '（測試期間免收）' }。
+            <strong>另收媒合完成費 ${ PLATFORM_FEE }</strong>{ PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>
           <li>
             <strong>師傅無法前往：</strong>我們會通知您選擇撤單或改期，不收任何費用；若在預約時段開始前未回覆，視同撤單，預授權立即解除。
@@ -163,7 +163,7 @@ export default function StepConfirm() {
             想一起處理的問題請寫在問題描述裡。
           </li>
           <li>
-            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；平台費 ${ PLATFORM_FEE }
+            <strong>費用：</strong>施工費由師傅現場報價、直接向您收取，平台不經手；媒合完成費 ${ PLATFORM_FEE }
             { PLATFORM_FEE === 0 && '（測試期間免收）' }。
           </li>
           <li>

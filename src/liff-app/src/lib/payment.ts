@@ -4,7 +4,7 @@
 import { supabase } from './supabase';
 
 export const PREAUTH_AMOUNT = 300;
-export const PLATFORM_FEE = 0; // 封測與 MVP 免平台費
+export const PLATFORM_FEE = 0; // 封測與 MVP 免媒合完成費
 export const IS_MOCK = true;
 
 export async function authorize( orderId: string ): Promise<string> {

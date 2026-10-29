@@ -11,7 +11,7 @@
 //                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
 //   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
 //   { action: "start", order_id }                     師傅開始施工（只能預約當天；管理者測試帳號可提前）
-//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收平台費 $0、推播案主
+//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收媒合完成費 $0、推播案主
 //   { action: "cancel", order_id, reason, expected_fee }
 //                                                     案主取消：師傅已接單且過了前一晚 21:00 收 $300，其他免費
 //   { action: "schedule", date }                      管理者：重跑某天的排程（A-04）
