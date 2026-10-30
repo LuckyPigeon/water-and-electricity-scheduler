@@ -231,11 +231,9 @@ async function notifyNoCandidate( orderId: string, r: DispatchResult ) {
   const why = r.reason === 'cutoff'
     ? '21:00 派單截止前沒有師傅接'
     : '這個時段沒有師傅能接（拒絕、逾時或排不進）';
-  const text = `【沒有師傅能接，已自動取消】\n訂單 ${orderId.slice( 0, 8 ).toUpperCase()}｜${r.category ?? ''}｜${r.district ?? ''}\n` +
-    `${slotText( r.slot_start!, r.slot_end! )}\n原因：${why}，預授權期限內改時段也沒有師傅有空檔。\n` +
-    '已取消並解除預授權，也已通知案主（不收費）。';
+  const msg = noMasterAdminFlex( orderId, r.category ?? '', r.district ?? '', r.slot_start!, r.slot_end!, why );
   for ( const id of r.admin_line_user_ids ?? []) {
-    await push( id, [{ type: 'text', text }]);
+    await push( id, [ msg ]);
   }
 }
 
@@ -1087,6 +1085,22 @@ function noMasterCancelledFlex( orderId: string, start: string, end: string ): L
     lines: [ '目前這一區暫時沒有師傅能接這類工作，已為您取消，不收任何費用，預授權已解除。' ],
     notes: [ '預授權額度釋放時間依發卡銀行而定。' ],
     button: { label: '查看預約', path: `/orders/${orderId}` },
+  });
+}
+
+// 管理者：沒有師傅能接、已自動取消（012）。卡片樣式同案主推播，按鈕到後台「派單狀態」
+function noMasterAdminFlex( orderId: string, category: string, district: string, start: string, end: string,
+  why: string ): LineMessage {
+  const no = orderId.slice( 0, 8 ).toUpperCase();
+  return card({
+    alt: `沒有師傅能接，已自動取消：訂單 ${no}`,
+    kicker: '沒有師傅能接，已自動取消', color: RED, title: slotText( start, end ),
+    lines: [
+      `訂單 ${no}｜${category}｜${district}`,
+      `原因：${why}，預授權期限內改時段也沒有師傅有空檔。`,
+    ],
+    notes: [ '已取消並解除預授權，也已通知案主（不收費）。' ],
+    button: { label: '查看派單狀態', path: '/admin/dispatch' },
   });
 }
 
