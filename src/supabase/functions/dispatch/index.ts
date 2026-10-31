@@ -358,11 +358,9 @@ async function unable( user: Me, orderId: string, reason: string ) {
   if ( r.outcome === 'recorded' ) {
     const { data: o } = await db.from( 'orders' )
       .select( 'slot_start, slot_end, district, address' ).eq( 'id', orderId ).single();
-    const text = `【師傅無法前往】\n訂單 ${orderId.slice( 0, 8 ).toUpperCase()}\n` +
-      `${o ? slotText( o.slot_start, o.slot_end ) + '｜' + o.address : ''}\n原因：${reason.trim()}\n` +
-      '請聯繫案主處理（L2 自動流程上線前）。';
+    const msg = masterUnableAdminFlex( orderId, o, reason.trim());
     for ( const id of r.admin_line_user_ids ?? []) {
-      await push( id, [{ type: 'text', text }]);
+      await push( id, [ msg ]);
     }
   }
   return { outcome: r.outcome };
@@ -483,13 +481,9 @@ async function scheduleMaster( masterId: string, date: string ) {
   }
   // 管理者：排不進的單
   if ( saved.failed.length ) {
-    const lines = saved.failed.map(( f ) =>
-      `・${f.order_id.slice( 0, 8 ).toUpperCase()}｜${f.category ?? ''}｜${slotText( f.slot_start, f.slot_end )}｜${f.address}` );
-    const text = `【前一晚排程排不進】${date}\n${lines.join( '\n' )}\n` +
-      '這些單還是「已接單」、沒有排進師傅路線，也沒有通知案主抵達時間。請聯繫師傅與案主處理（L2 前手動），' +
-      '處理後可在後台「排程」頁重跑。';
+    const msg = routeFailedAdminFlex( date, saved.failed );
     for ( const id of saved.admin_line_user_ids ?? []) {
-      await push( id, [{ type: 'text', text }]);
+      await push( id, [ msg ]);
     }
   }
   return {
@@ -1101,6 +1095,37 @@ function noMasterAdminFlex( orderId: string, category: string, district: string,
     ],
     notes: [ '已取消並解除預授權，也已通知案主（不收費）。' ],
     button: { label: '查看派單狀態', path: '/admin/dispatch' },
+  });
+}
+
+// 管理者：師傅無法前往（M-08 L1 提示型）。要管理者處理，用橘色
+function masterUnableAdminFlex( orderId: string,
+  o: { slot_start: string; slot_end: string; address: string } | null, reason: string ): LineMessage {
+  const no = orderId.slice( 0, 8 ).toUpperCase();
+  return card({
+    alt: `師傅無法前往：訂單 ${no}`,
+    kicker: '師傅無法前往', color: ORANGE, title: o ? slotText( o.slot_start, o.slot_end ) : `訂單 ${no}`,
+    lines: [
+      ...( o ? [ `訂單 ${no}｜${o.address}` ] : []),
+      `原因：${reason}`,
+    ],
+    notes: [ '請聯繫案主處理（L2 自動流程上線前）。' ],
+    button: { label: '查看派單狀態', path: '/admin/dispatch' },
+  });
+}
+
+// 管理者：前一晚排程排不進（M-05）。可能有好幾張，每張一行；要管理者處理，用橘色
+function routeFailedAdminFlex( date: string, failed: RouteSaveResult[ 'failed' ]): LineMessage {
+  return card({
+    alt: `前一晚排程排不進：${date}，共 ${failed.length} 張`,
+    kicker: '前一晚排程排不進', color: ORANGE, title: `${date}｜共 ${failed.length} 張`,
+    lines: failed.map(( f ) =>
+      `・${f.order_id.slice( 0, 8 ).toUpperCase()}｜${f.category ?? ''}｜${slotText( f.slot_start, f.slot_end )}｜${f.address}` ),
+    notes: [
+      '這些單還是「已接單」、沒有排進師傅路線，也沒有通知案主抵達時間。請聯繫師傅與案主處理（L2 前手動），' +
+        '處理後可在後台「排程」頁重跑。',
+    ],
+    button: { label: '查看排程', path: '/admin/routes' },
   });
 }
 
