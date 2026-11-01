@@ -1,8 +1,10 @@
 // 師傅設定（M-01）：服務區域、技能、出發地點、真實聯絡地址、手機、每週可接時段、暫停接單
+// 出車補償轉帳資料（A-02）：銀行代碼、帳號、戶名；不是接單必填，只有本人與管理者看得到，獨立儲存
 // 派單只會派給「資料完整（出發地點、真實聯絡地址）、接單中、區域＋技能＋時段都符合」的師傅
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
+import { myPayoutAccount, payoutErrors, savePayoutAccount, type PayoutAccount } from '../../lib/feedback';
 import { geocodeAddress } from '../../lib/geocode';
 import { useCategories, useServiceAreas, useTimeSlots } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
@@ -276,6 +278,8 @@ export default function MasterSettings() {
         <input className="input" inputMode="tel" value={ form.phone } onChange={( e ) => set({ phone: e.target.value })} />
       </section>
 
+      <PayoutSection masterId={ me.id } />
+
       { msg && <p className={ msg.ok ? 'geo-ok' : 'field-error' }>{ msg.text }</p> }
 
       <footer className="footer-bar">
@@ -284,5 +288,76 @@ export default function MasterSettings() {
         </button>
       </footer>
     </div>
+  );
+}
+
+// 出車補償轉帳資料：跟上面的設定分開存（不影響派單）
+const EMPTY_PAYOUT: PayoutAccount = { bank_code: '', account_no: '', account_name: '' };
+
+function PayoutSection({ masterId }: { masterId: string }) {
+  const [ saved, setSaved ] = useState<PayoutAccount | null>();
+  const [ a, setA ] = useState<PayoutAccount>( EMPTY_PAYOUT );
+  const [ busy, setBusy ] = useState( false );
+  const [ msg, setMsg ] = useState<{ ok: boolean; text: string }>();
+
+  useEffect(() => {
+    myPayoutAccount( masterId ).then(( x ) => {
+      setSaved( x );
+      setA( x ?? EMPTY_PAYOUT );
+    }, () => setSaved( null ));
+  }, [ masterId ]);
+
+  const clean = { bank_code: a.bank_code.trim(), account_no: a.account_no.replace( /[\s-]/g, '' ), account_name: a.account_name.trim()};
+  const dirty = !saved || clean.bank_code !== saved.bank_code || clean.account_no !== saved.account_no
+    || clean.account_name !== saved.account_name;
+
+  async function save() {
+    const errs = payoutErrors( clean );
+    if ( errs.length ) {
+      return setMsg({ ok: false, text: errs.join( '；' )});
+    }
+    setBusy( true );
+    setMsg( undefined );
+    try {
+      await savePayoutAccount( masterId, clean );
+      setSaved( clean );
+      setA( clean );
+      setMsg({ ok: true, text: '已儲存轉帳資料。' });
+    } catch ( e ) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String( e )});
+    } finally {
+      setBusy( false );
+    }
+  }
+
+  if ( saved === undefined ) {
+    return null;
+  }
+  return (
+    <section className="field">
+      <label>出車補償轉帳資料</label>
+      <p className="muted small" style={{ margin: 0 }}>
+        案主臨時取消或失聯被收取 $300 時，平台每月 15 日把上個月的出車補償匯到這個帳戶。只有你和平台看得到。
+      </p>
+      <div className="field two-col" style={{ marginTop: 8 }}>
+        <div>
+          <label htmlFor="bank-code" className="small">銀行代碼</label>
+          <input id="bank-code" className="input" inputMode="numeric" maxLength={ 3 } placeholder="例：812"
+            value={ a.bank_code } onChange={( e ) => setA({ ...a, bank_code: e.target.value })} />
+        </div>
+        <div>
+          <label htmlFor="account-name" className="small">戶名</label>
+          <input id="account-name" className="input" maxLength={ 50 } value={ a.account_name }
+            onChange={( e ) => setA({ ...a, account_name: e.target.value })} />
+        </div>
+      </div>
+      <label htmlFor="account-no" className="small">帳號</label>
+      <input id="account-no" className="input" inputMode="numeric" maxLength={ 20 } placeholder="10～16 碼數字"
+        value={ a.account_no } onChange={( e ) => setA({ ...a, account_no: e.target.value })} />
+      { msg && <p className={ msg.ok ? 'geo-ok' : 'field-error' }>{ msg.text }</p> }
+      <button type="button" className="btn block" disabled={ busy || !dirty } onClick={ save }>
+        { busy ? '儲存中…' : '儲存轉帳資料' }
+      </button>
+    </section>
   );
 }

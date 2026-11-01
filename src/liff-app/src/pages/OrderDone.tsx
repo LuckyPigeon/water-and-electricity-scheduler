@@ -1,11 +1,14 @@
 // 預約完成頁／預約內容：/orders/:id
 // 已排程後顯示預計抵達時間（C-07）、完工後顯示預授權已解除（C-09；只估價，未施工另有文字）、可取消（C-08）
 // 補充資訊（C-11）：給師傅的現場資訊、回覆師傅的問題；頁面下方有 $300 的常見問題（C-05）
-import { useEffect, useState } from 'react';
+// 評價（C-12）：完工後評價表單在頁面最上面展開，不想填照樣看得到預約內容；回報問題（C-13）在預約內容下方
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PreauthFaq } from '../components/PreauthInfo';
+import ReviewForm, { ReviewDone } from '../components/ReviewForm';
+import { feedbackState, type FeedbackState } from '../lib/feedback';
 import { liff } from '../lib/auth';
-import { hhmm, slotText } from '../lib/format';
+import { hhmm, slotText, taipeiParts } from '../lib/format';
 import { CONTACT_HINT, hasContact, recordHints } from '../lib/hints';
 import { CUSTOMER_NOTE_MAX } from '../lib/notes';
 import { supabase } from '../lib/supabase';
@@ -65,6 +68,21 @@ export default function OrderDone() {
   // 網路斷線或伺服器錯誤，和「查無此單」分開，避免案主以為訂單不見了
   const [ loadError, setLoadError ] = useState( false );
   const [ reloadKey, setReloadKey ] = useState( 0 );
+  const [ feedback, setFeedback ] = useState<FeedbackState | null>();
+  const [ justReviewed, setJustReviewed ] = useState( false );
+
+  // 評價與回報的狀態：只有完工或取消的單才有；讀不到就不顯示，不影響預約內容
+  const loadFeedback = useCallback(() => {
+    feedbackState( id! ).then( setFeedback, () => setFeedback( null ));
+  }, [ id ]);
+  const finished = order?.status === 'completed' || order?.status === 'cancelled';
+  useEffect(() => {
+    if ( !finished ) {
+      return;
+    }
+    const t = setTimeout( loadFeedback, 0 );
+    return () => clearTimeout( t );
+  }, [ finished, loadFeedback ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +147,13 @@ export default function OrderDone() {
 
   return (
     <div className="page">
+      { feedback?.review === 'open' && (
+        <ReviewForm orderId={ order.id } state={ feedback } onDone={() => {
+          setJustReviewed( true );
+          loadFeedback();
+        }} />
+      )}
+      { feedback?.review === 'done' && <ReviewDone state={ feedback } justSent={ justReviewed } /> }
       { order.needs_reschedule_at && order.status === 'pending_dispatch' ? (
         <>
           <h1 className="center-text">請改選時段</h1>
@@ -195,6 +220,7 @@ export default function OrderDone() {
       { order.status === 'cancelled' && order.cancel_fee != null && order.cancel_fee > 0 && (
         <p className="small">已收取 ${ order.cancel_fee } 出車費（測試期間為模擬）。</p>
       )}
+      { feedback?.dispute?.role === 'customer' && <ReportEntry orderId={ order.id } state={ feedback } /> }
       { CANCELLABLE.includes( order.status ) && (
         <p className="muted small">
           確切抵達時間會在預約日前一晚 21:00 後通知您。預約日前一晚 21:00 前取消免費；師傅接單後，21:00 後取消會收取 $300 出車費。
@@ -216,6 +242,25 @@ export default function OrderDone() {
 
       <PreauthFaq />
     </div>
+  );
+}
+
+// 回報問題入口（C-13）：完工後 14 天內；取消且被收 $300 的單從取消時間起算 14 天
+function ReportEntry({ orderId, state }: { orderId: string; state: FeedbackState }) {
+  const w = state.dispute!;
+  const u = taipeiParts( w.until );
+  const until = `${u.m}/${u.d}`;
+  return (
+    <section className="field">
+      <Link className="btn block" to={ `/orders/${orderId}/report` }>回報問題</Link>
+      <p className="muted small" style={{ margin: '4px 0 0' }}>
+        { w.kind === 'cancelled'
+          ? '師傅沒來、遲到很久，或對收取 $300 有疑問，'
+          : '施工後發現問題、費用有疑問，' }
+        { until } 前都可以回報，平台會以 LINE 官方帳號跟您聯繫。
+        { state.my_disputes.length > 0 && <>您已回報 { state.my_disputes.length } 次。</> }
+      </p>
+    </section>
   );
 }
 

@@ -2,6 +2,8 @@
 // - 派單狀態：派單中、等案主改時段、師傅回報無法前往（還沒過時段的）
 // - 排程：前一晚排程排不進、還是已接單的（還沒過時段的）
 // - 取消紀錄：近 30 天案主取消、還沒標記類型的
+// - 出車補償：每月彙總、轉帳資料、已匯款（A-02）
+// - 回報問題：還沒結案的數量（A-05 L2：內容在 Supabase 的 disputes 資料表看，後台列表屬 Patch 2）
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
@@ -14,6 +16,7 @@ interface Counts {
   unable: number;
   routeFailed: number;
   unmarked: number;
+  disputes: number;
 }
 
 export default function AdminHome() {
@@ -27,7 +30,7 @@ export default function AdminHome() {
     const now = new Date().toISOString();
     const since = new Date( Date.now() - 30 * 86400_000 ).toISOString();
     const count = { count: 'exact' as const, head: true };
-    const [ d, r, u, f, c ] = await Promise.all([
+    const [ d, r, u, f, c, x ] = await Promise.all([
       supabase.from( 'orders' ).select( 'id', count )
         .in( 'status', [ 'pending_dispatch', 'dispatched' ]).is( 'needs_reschedule_at', null ).gte( 'slot_end', now ),
       supabase.from( 'orders' ).select( 'id', count )
@@ -38,17 +41,18 @@ export default function AdminHome() {
         .not( 'route_failed_at', 'is', null ).eq( 'status', 'accepted' ).gte( 'slot_end', now ),
       supabase.from( 'orders' ).select( 'id', count )
         .eq( 'status', 'cancelled' ).eq( 'cancelled_by', 'customer' ).is( 'cancel_type', null ).gte( 'cancelled_at', since ),
+      supabase.from( 'disputes' ).select( 'id', count ).neq( 'status', 'closed' ),
     ]);
     const cal = await supabase.from( 'gov_calendar' ).select( 'day', count )
       .gte( 'day', taipeiDate( 0 )).lte( 'day', taipeiDate( 7 ));
     setCalendarDays( cal.error ? undefined : cal.count ?? 0 );
-    const err = d.error ?? r.error ?? u.error ?? f.error ?? c.error;
+    const err = d.error ?? r.error ?? u.error ?? f.error ?? c.error ?? x.error;
     if ( err ) {
       return setError( err.message );
     }
     setCounts({
       dispatching: d.count ?? 0, reschedule: r.count ?? 0, unable: u.count ?? 0,
-      routeFailed: f.count ?? 0, unmarked: c.count ?? 0,
+      routeFailed: f.count ?? 0, unmarked: c.count ?? 0, disputes: x.count ?? 0,
     });
   }, []);
   useEffect(() => {
@@ -110,6 +114,22 @@ export default function AdminHome() {
             </div>
             <span aria-hidden>›</span>
           </Link>
+        </li>
+        <li>
+          <Link className="list-item link" to="/admin/comp">
+            <div>
+              <strong>出車補償</strong>
+              <div className="small muted">每月彙總、師傅轉帳資料、標記已匯款</div>
+            </div>
+            <span aria-hidden>›</span>
+          </Link>
+        </li>
+        <li className="list-item">
+          <div>
+            <strong>回報問題</strong>
+            <Badges items={[[ '未結案', counts?.disputes ]]} />
+            <div className="small muted">內容請到 Supabase 的 disputes 資料表（或檢視 dispute_list）查看與更新狀態。</div>
+          </div>
         </li>
       </ul>
       <button type="button" className="link-btn" onClick={ load }>重新整理</button>

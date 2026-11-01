@@ -11,9 +11,12 @@
 //                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
 //   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
 //   { action: "start", order_id }                     師傅開始施工（只能預約當天；管理者測試帳號可提前）
-//   { action: "complete", order_id, amount? }         師傅完工：解除預授權、收媒合完成費 $0、推播案主
+//   { action: "complete", order_id, amount?, estimate_only? }
+//                                                     師傅完工：解除預授權、收媒合完成費 $0、推播案主（按鈕「評價師傅」）
 //   { action: "cancel", order_id, reason, expected_fee }
 //                                                     案主取消：師傅已接單且過了前一晚 21:00 收 $300，其他免費
+//   { action: "report", order_id, type, description, media_paths? }
+//                                                     回報問題（案主、師傅；L2 第三包）：寫入 disputes、推播管理者
 //   { action: "schedule", date }                      管理者：重跑某天的排程（A-04）
 //   { action: "ors_selftest" }                        管理者：測 ORS 是否接受 speed_factor／自訂矩陣
 //   { action: "ors_stress", masters?, orders? }       管理者：排程壓力測試（產生模擬訂單，ORS 排程後檢查）
@@ -130,6 +133,8 @@ Deno.serve( async ( req: Request ) => {
         return json( await completeWork( user, uuid( body.order_id ), body.amount, body.estimate_only === true ));
       case 'cancel':
         return json( await cancelOrder( user, uuid( body.order_id ), body ));
+      case 'report':
+        return json( await reportIssue( user, uuid( body.order_id ), body ));
       case 'schedule':
         adminOnly( user );
         return json( await scheduleDate( String( body.date ?? '' )));
@@ -423,6 +428,43 @@ async function cancelOrder( user: Me, orderId: string, body: Record<string, unkn
     await push( r.master_line_user_id, [ cancelledToMasterFlex( r )]);
   }
   return { outcome: r.outcome, fee: r.fee ?? 0 };
+}
+
+// ---------------------------------------------------------------------
+// 回報問題（C-13、M-11）：資料庫檢查期限、分類、字數與照片，寫入 disputes 後推播管理者（不通知對方，回應頁屬 Patch 2）
+// ---------------------------------------------------------------------
+interface DisputeResult {
+  outcome: 'created' | 'not_allowed';
+  role?: 'customer' | 'master';
+  type_label?: string;
+  category?: string;
+  district?: string;
+  slot_start?: string;
+  slot_end?: string;
+  admin_line_user_ids?: string[];
+}
+
+async function reportIssue( user: Me, orderId: string, body: Record<string, unknown> ) {
+  const paths = Array.isArray( body.media_paths ) ? body.media_paths.map( String ) : [];
+  const { data, error } = await db.rpc( 'dispute_create', {
+    p_order_id: orderId, p_reporter: user.id, p_type: String( body.type ?? '' ),
+    p_description: String( body.description ?? '' ), p_media_paths: paths,
+  });
+  if ( error ) {
+    // check_violation：分類沒選、說明空白或太長、照片太多（訊息是給使用者看的中文）
+    if ( error.code === '23514' ) {
+      throw new HttpError( 400, 'bad_report', error.message );
+    }
+    throw new Error( `dispute_create: ${error.message}` );
+  }
+  const r = data as DisputeResult;
+  if ( r.outcome === 'created' ) {
+    const msg = disputeAdminFlex( orderId, r );
+    for ( const id of r.admin_line_user_ids ?? []) {
+      await push( id, [ msg ]);
+    }
+  }
+  return { outcome: r.outcome };
 }
 
 // ---------------------------------------------------------------------
@@ -1114,6 +1156,23 @@ function masterUnableAdminFlex( orderId: string,
   });
 }
 
+// 管理者：有新的回報問題（C-13、M-11）。要管理者處理，用橘色；後台回報列表屬 Patch 2，先到 Supabase 看
+function disputeAdminFlex( orderId: string, r: DisputeResult ): LineMessage {
+  const no = orderId.slice( 0, 8 ).toUpperCase();
+  const who = r.role === 'master' ? '師傅' : '案主';
+  return card({
+    alt: `有新的回報問題：訂單 ${no}`,
+    kicker: '有新的回報問題', color: ORANGE, title: r.type_label ?? '',
+    lines: [
+      `訂單 ${no}｜${r.category ?? ''}｜${r.district ?? ''}`,
+      ...( r.slot_start && r.slot_end ? [ slotText( r.slot_start, r.slot_end )] : []),
+      `回報人：${who}`,
+    ],
+    notes: [ '請在 48 小時內聯繫雙方；詳細內容在 Supabase 的 disputes 資料表（或檢視 dispute_list）。' ],
+    button: { label: '開啟後台', path: '/admin' },
+  });
+}
+
 // 管理者：前一晚排程排不進（M-05）。可能有好幾張，每張一行；要管理者處理，用橘色
 function routeFailedAdminFlex( date: string, failed: RouteSaveResult[ 'failed' ]): LineMessage {
   return card({
@@ -1236,8 +1295,8 @@ function completedFlex( orderId: string ): LineMessage {
     alt: '師傅已完工，預授權已取消',
     kicker: '師傅已完工', title: '施工費請直接支付給師傅',
     lines: [ '$300 預授權已取消，額度釋放時間依發卡銀行而定。' ],
-    notes: [ '謝謝您使用水電預約小幫手！' ],
-    button: { label: '查看預約', path: `/orders/${orderId}` },
+    notes: [ '謝謝您使用水電預約小幫手！評價只給平台參考，不會公開。' ],
+    button: { label: '評價師傅', path: `/orders/${orderId}` },
   });
 }
 
@@ -1250,7 +1309,7 @@ function estimateOnlyFlex( orderId: string ): LineMessage {
       '出車費請直接支付給師傅，金額以師傅現場說明為準。',
       '$300 預授權已取消，額度釋放時間依發卡銀行而定。',
     ],
-    notes: [ '之後想施工，可以再次預約。' ],
-    button: { label: '查看預約', path: `/orders/${orderId}` },
+    notes: [ '之後想施工，可以再次預約。', '評價只給平台參考，不會公開。' ],
+    button: { label: '評價師傅', path: `/orders/${orderId}` },
   });
 }
