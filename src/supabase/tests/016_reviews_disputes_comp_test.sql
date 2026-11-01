@@ -49,6 +49,9 @@ insert into orders ( id, customer_id, category, district, address, lat, lng, slo
   ( '00000000-0000-0000-0000-0000000016e4', :c1, 'toilet', '西屯區', 'r4', 24.17, 120.64,
     '2026-11-04 09:00+08', '2026-11-04 12:00+08', 'in_progress', :m1, 'authorized', now() - interval '3 days',
     now() - interval '1 hour', null, false, null, null, null, null, null ),
+  ( '00000000-0000-0000-0000-0000000016e5', :c1, 'toilet', '西屯區', 'r5', 24.17, 120.64,
+    '2026-11-04 09:00+08', '2026-11-04 12:00+08', 'completed', :m1, 'settled', now() - interval '3 days',
+    now() - interval '1 day 1 hour', now() - interval '1 day', false, null, null, null, null, null ),
   ( '00000000-0000-0000-0000-0000000016f1', :c1, 'faucet', '西屯區', 'x1', 24.17, 120.64,
     '2026-10-21 09:00+08', '2026-10-21 12:00+08', 'cancelled', :m1, 'captured', '2026-10-18 10:00+08',
     null, null, false, '2026-10-20 22:00+08', 300, 'customer', 'legit', 220 ),
@@ -105,9 +108,23 @@ end $$;
 do $$ begin
   set local role authenticated;
   set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000016c1';
-  perform review_submit( '00000000-0000-0000-0000-0000000016e2', 4, '{細心}' );
+  perform review_submit( '00000000-0000-0000-0000-0000000016e2', 4, '{有異味}' );
   raise exception '✗ 只估價的單竟然可以用施工標籤';
 exception when check_violation then raise notice '✓ 只估價的單不能用施工標籤';
+end $$;
+do $$ begin
+  set local role authenticated;
+  set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000016c1';
+  perform review_submit( '00000000-0000-0000-0000-0000000016e1', 5, '{遲到}' );
+  raise exception '✗ 5 星竟然可以選壞的標籤';
+exception when check_violation then raise notice '✓ 5 星只能選好的標籤';
+end $$;
+do $$ begin
+  set local role authenticated;
+  set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000016c1';
+  perform review_submit( '00000000-0000-0000-0000-0000000016e1', 4, '{細心}' );
+  raise exception '✗ 4 星竟然可以選好的標籤';
+exception when check_violation then raise notice '✓ 1～4 星只能選壞的標籤（4 星選細心被拒絕）';
 end $$;
 do $$ begin
   set local role authenticated;
@@ -145,8 +162,10 @@ begin;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000016c1';
 select pg_temp.check( '送出：4 星、重複標籤合併、空白文字存 null',
-  review_submit( '00000000-0000-0000-0000-0000000016e1', 4, '{準時抵達,細心,準時抵達}', '   ',
+  review_submit( '00000000-0000-0000-0000-0000000016e1', 4, '{遲到,不溝通,遲到}', '   ',
     array[ '00000000-0000-0000-0000-0000000016c1/r1.jpg' ], '師傅很好但收費偏高' ) ->> 'outcome', 'submitted' );
+select pg_temp.check( '5 星選好的標籤可以送出',
+  review_submit( '00000000-0000-0000-0000-0000000016e5', 5, '{準時抵達,細心}' ) ->> 'outcome', 'submitted' );
 select pg_temp.check( '只估價的單用估價標籤送出（標籤可不選）',
   review_submit( '00000000-0000-0000-0000-0000000016e2', 3, '{報價不清楚}' ) ->> 'outcome', 'submitted' );
 select pg_temp.check( '送出後不能修改（再送一次 → already）',
@@ -154,14 +173,14 @@ select pg_temp.check( '送出後不能修改（再送一次 → already）',
 select pg_temp.check( '頁面狀態：done、看得到自己的評價',
   ( select ( s ->> 'review' ) || ' ' || ( s -> 'my_review' ->> 'stars' )
     from order_feedback_state( '00000000-0000-0000-0000-0000000016e1' ) s ), 'done 4' );
-select pg_temp.check( '案主看得到自己的評價', ( select count(*) from reviews )::text, '2' );
+select pg_temp.check( '案主看得到自己的評價', ( select count(*) from reviews )::text, '3' );
 commit;
 
 select pg_temp.check( '存下來的評價：被評的是師傅、標籤去重、文字 null、照片、私下回饋',
   ( select ( reviewee_id = '00000000-0000-0000-0000-0000000016b1' ) || ' ' || array_to_string( tags, ',' ) || ' '
            || coalesce( text, 'null' ) || ' ' || cardinality( photo_paths ) || ' ' || private_feedback
     from reviews where order_id = '00000000-0000-0000-0000-0000000016e1' ),
-  'true 準時抵達,細心 null 1 師傅很好但收費偏高' );
+  'true 遲到,不溝通 null 1 師傅很好但收費偏高' );
 select pg_temp.check( '完工到留評價的時間約 1 天（1440 分鐘左右）',
   ( select minutes_to_review between 1430 and 1450 from review_stats
     where order_id = '00000000-0000-0000-0000-0000000016e1' )::text, 'true' );

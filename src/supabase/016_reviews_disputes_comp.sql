@@ -6,6 +6,7 @@
 --     - 案主在完工後 14 天內評價（設定 review_window_days），一張單一則，送出後不能修改
 --     - 1～5 星必填；標籤可複選、可不選；文字、私下回饋各最多 200 字；照片最多 3 張、不收影片
 --     - 一般完工用施工標籤，只估價（estimate_only）用估價標籤（review_tags()）
+--     - 標籤依星數分組（11/1 方案 B）：5 星只能選好的（前 5 個），1～4 星只能選壞的（後 5 個）
 --     - 封測星數只收集，不顯示給任何一方：案主只看得到自己的評價，師傅看不到
 --     - 照片只有上傳者看得到（沿用 order-media 的路徑規則 {使用者 id}/{檔名}）
 --     - 完工到留評價的時間：檢視 review_stats 的 minutes_to_review（第八章、正式版評價窗口依據）
@@ -45,6 +46,7 @@ comment on column public.dispatch_settings.comp_payout_day     is '每月幾號�
 
 -- ---------------------------------------------------------------------
 -- 2. 評價標籤（11/1 定案）：一般完工用施工標籤，只估價換掉跟施工有關的
+--    陣列前 5 個是好的（5 星用）、後 5 個是壞的（1～4 星用）
 -- ---------------------------------------------------------------------
 create or replace function public.review_tags(p_estimate_only boolean)
 returns text[] language sql immutable as $$
@@ -95,6 +97,7 @@ declare
   o   orders;
   me  uuid := auth.uid();
   v_tags  text[];
+  v_allowed text[];
   v_text  text := nullif(trim(coalesce(p_text, '')), '');
   v_priv  text := nullif(trim(coalesce(p_private, '')), '');
   v_paths text[] := coalesce(p_photo_paths, '{}');
@@ -112,8 +115,13 @@ begin
   if p_stars is null or p_stars not between 1 and 5 then
     raise exception '請選擇星數' using errcode = 'check_violation';
   end if;
-  select coalesce(array_agg(distinct t), '{}') into v_tags from unnest(coalesce(p_tags, '{}')) t;
-  if not v_tags <@ review_tags(o.estimate_only) then
+  -- 去重，並照標籤清單的順序存（好的、壞的各自的固定順序）
+  select coalesce(array_agg(t order by array_position(review_tags(o.estimate_only), t) nulls last, t), '{}')
+    into v_tags from (select distinct unnest(coalesce(p_tags, '{}')) t) x;
+  -- 5 星只能選好的、1～4 星只能選壞的
+  v_allowed := case when p_stars = 5 then (review_tags(o.estimate_only))[1:5]
+                    else (review_tags(o.estimate_only))[6:10] end;
+  if not v_tags <@ v_allowed then
     raise exception '標籤不正確' using errcode = 'check_violation';
   end if;
   if char_length(v_text) > 200 or char_length(v_priv) > 200 then

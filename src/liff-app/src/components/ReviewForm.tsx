@@ -1,5 +1,7 @@
 // 評價表單（C-12）：預約內容頁最上面展開；送出前確認一次，送出後不能修改
 // 封測期間星數只收集，不顯示給任何一方（師傅看不到）
+// 標籤依星數分組（11/1 方案 B）：先選星數才出現標籤；5 星問「哪些地方做得好？」給好的，1～4 星問「哪裡可以更好？」給壞的；
+// 換到另一組時清掉已選的標籤
 import { useCallback, useState } from 'react';
 import {
   GOOD_TAG_COUNT, REVIEW_OUTCOME_TEXT, REVIEW_PHOTO_MAX, REVIEW_TEXT_MAX, submitReview, type FeedbackState,
@@ -27,8 +29,14 @@ export default function ReviewForm({ orderId, state, onDone }: {
   }, []);
 
   const title = state.estimate_only ? '這次估價經驗如何？' : '這次服務還滿意嗎？';
-  const good = state.tags.slice( 0, GOOD_TAG_COUNT );
-  const bad = state.tags.slice( GOOD_TAG_COUNT );
+  const isGood = ( n: number ) => n === 5;
+  const group = isGood( stars ) ? state.tags.slice( 0, GOOD_TAG_COUNT ) : state.tags.slice( GOOD_TAG_COUNT );
+  const pickStars = ( n: number ) => {
+    if ( stars && isGood( n ) !== isGood( stars )) {
+      setTags([]);
+    }
+    setStars( n );
+  };
   const toggle = ( t: string ) => setTags(( xs ) => ( xs.includes( t ) ? xs.filter(( x ) => x !== t ) : [ ...xs, t ]));
 
   async function send() {
@@ -79,23 +87,27 @@ export default function ReviewForm({ orderId, state, onDone }: {
       <div className="review-stars" role="radiogroup" aria-label="星數">
         {[ 1, 2, 3, 4, 5 ].map(( n ) => (
           <button key={ n } type="button" role="radio" aria-checked={ stars === n } aria-label={ `${n} 星` }
-            className={ n <= stars ? 'on' : '' } onClick={() => setStars( n )}>
+            className={ n <= stars ? 'on' : '' } onClick={() => pickStars( n )}>
             ★
           </button>
         ))}
       </div>
 
-      <p className="small" style={{ marginBottom: 6 }}>選幾個符合的（可複選）</p>
-      {[ good, bad ].map(( group, i ) => (
-        <div key={ i } className="chips" style={{ marginBottom: 8 }}>
-          { group.map(( t ) => (
-            <button key={ t } type="button" className={ tags.includes( t ) ? 'chip selected' : 'chip' }
-              aria-pressed={ tags.includes( t )} onClick={() => toggle( t )}>
-              { t }
-            </button>
-          ))}
-        </div>
-      ))}
+      { stars > 0 && (
+        <>
+          <p className="small" style={{ marginBottom: 6 }}>
+            { isGood( stars ) ? '哪些地方做得好？（可複選）' : '哪裡可以更好？（可複選）' }
+          </p>
+          <div className="chips" style={{ marginBottom: 8 }}>
+            { group.map(( t ) => (
+              <button key={ t } type="button" className={ tags.includes( t ) ? 'chip selected' : 'chip' }
+                aria-pressed={ tags.includes( t )} onClick={() => toggle( t )}>
+                { t }
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="field">
         <label htmlFor="review-text">想多說一點 <span className="muted small">（選填）</span></label>
