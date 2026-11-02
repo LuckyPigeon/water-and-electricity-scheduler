@@ -4,7 +4,7 @@
 
 ## 分支與部署（最重要）
 
-- **所有改動一律提交、推送到 `dev` 分支，不要直接推 `master`。**
+- **Claude 的改動一律提交、推送到 `dev` 分支，不要直接推 `master`。**
 - **與 Codex 協作的分支（11/3 起）**：每包從 `dev` 開一條包分支（連字號命名，例 `l2-p4`）；Codex 每個子任務從包分支開子任務分支（例 `l2-p4-1`），做完開 PR 回包分支；包做完開 PR 回 `dev`，在 `dev` 統一驗收；階段完成再合併 `master`。**PR 一律由使用者 review 後合併**，Claude 與 Codex 都不 merge。
 - Claude 的文件、handoff prompt 仍直接推 `dev`，並在開包分支**之前**推好；包進行中改了規格，推到 `dev` 後在下一個子任務 prompt 請 Codex 先把 `dev` 合併進包分支。
 - `master` 是正式站。Netlify 免費方案每月 300 點，每次正式部署（`master` 有動到 `src/liff-app`）扣 15 點，點數用完整個網站會被暫停、也不能再部署。`dev` 的分支部署不扣點數。
@@ -41,9 +41,9 @@
 
 **流程：**
 1. Claude 與使用者定案 → 寫回文件、推到 `dev` → 產出 prompt
-2. 使用者交給 Codex，Codex 在 `dev` 實作、推送，回報 commit、測試結果、「實作推出來的規則」、暫定文字、跟文件不一樣的取捨
-3. 使用者把 Codex 的回報帶回這個對話：Claude 只看回報與相關 diff（不重讀整包程式），決定要不要改規則，確認後寫回文件
-4. 使用者驗收後才勾 User Stories；合併 `master` 前提醒正式環境補跑 SQL 與部署 `dispatch`
+2. 使用者交給 Codex，Codex 在子任務分支實作、開 PR 回包分支，回報 commit、測試結果、「實作推出來的規則」、暫定文字、跟文件不一樣的取捨
+3. 使用者 review、合併 PR；需要時把 Codex 的回報或 PR 連結帶回這個對話：Claude 只看回報與相關 diff（不重讀整包程式），決定要不要改規則，確認後寫回文件
+4. 一包的子任務都合併後，包分支開 PR 回 `dev`，在 `dev` 統一驗收；使用者驗收後才勾 User Stories；合併 `master` 前提醒正式環境補跑 SQL 與部署 `dispatch`
 
 **界線：** Codex 不改文件裡的規則、不動 `lib/payment.ts` 與金流流程、不勾 User Stories；遇到文件沒寫的行為照「決策」一節列出來，不自己決定。小修（文字、樣式、單一 bug）使用者可以直接交給 Codex，不用經過這裡。
 
