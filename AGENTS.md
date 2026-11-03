@@ -21,6 +21,8 @@
 
 ## 分支與 PR（最重要）
 
+> ⚠️ 這個 repo 的 **GitHub 預設分支是 `master`（正式站），不是開發分支**。開工第一步一定是 `git fetch origin` 後切到 `dev`（或交接 prompt 指定的包分支）再開子任務分支；`AGENTS.md` 與 `handoff/` 只在 `dev`。**不要從 `master` 開分支、PR 目標也不要選 `master`。**
+
 分支結構（名稱一律用連字號，不要用斜線，例如 `l2-p4` 與 `l2-p4-1` 可以並存，`l2/p4` 與 `l2/p4/1` 不行）：
 ```
 master   正式站（階段完成才由使用者合併）
