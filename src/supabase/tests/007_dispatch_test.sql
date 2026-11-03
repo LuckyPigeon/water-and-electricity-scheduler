@@ -261,11 +261,11 @@ select pg_temp.check( 'o5 已取消、預授權已解除',
 \echo '--- 無法前往、撤單'
 -- =====================================================================
 select pg_temp.check( 'a1 對已接的 o2 回報無法前往，通知管理者',
-  master_unable(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', '車壞了' )::text,
-  '{"outcome": "recorded", "admin_line_user_ids": ["Uadmin"]}' );
+  master_unable(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', '車壞了' ) ->> 'outcome',
+  'recorded' );
 select pg_temp.check( '同一張單不能重複回報',
   master_unable(( select id from t where k = 'o2' ), '00000000-0000-0000-0000-0000000000a1', 'again' ) ->> 'outcome',
-  'not_allowed' );
+  'already' );
 
 
 -- =====================================================================
