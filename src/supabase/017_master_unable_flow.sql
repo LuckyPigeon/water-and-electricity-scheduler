@@ -573,4 +573,3 @@ end $$;
 grant execute on function public.unable_withdraw( uuid ) to authenticated;
 grant execute on function public.unable_rematch_options( uuid, timestamptz ) to authenticated;
 grant execute on function public.unable_rematch( uuid, timestamptz, timestamptz, timestamptz ) to authenticated;
-
