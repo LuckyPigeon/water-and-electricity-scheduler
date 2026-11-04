@@ -20,6 +20,10 @@ create table if not exists public.master_unable_events (
   check (( choice = 'rematch' ) is not true or
     ( new_slot_start is not null and new_slot_end is not null and new_slot_end > new_slot_start ))
 );
+-- 選擇結果（撤單／繼續媒合／逾期／授權失敗）的管理者推播只發一次；dispatch 推播前先領取。
+alter table public.master_unable_events add column if not exists admin_notified_at timestamptz;
+comment on column public.master_unable_events.admin_notified_at is
+  '選擇結果已推播管理者的時間；有值就不再推播（先記再推，推播失敗不補送）';
 create index if not exists master_unable_events_order_idx on public.master_unable_events ( order_id, id desc );
 create unique index if not exists master_unable_events_pending_idx
   on public.master_unable_events ( order_id ) where choice is null;
@@ -310,6 +314,16 @@ begin
   end loop;
 end $$;
 
+-- dispatch 用：領取「推播管理者選擇結果」的權利。只有已完成選擇、還沒領過的事件回傳 true；
+-- 同時呼叫也只有一次成功。先記再推：推播失敗不補送（best effort）。
+create or replace function public.unable_claim_admin_notice( p_event_id bigint )
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  update master_unable_events set admin_notified_at = statement_timestamp()
+    where id = p_event_id and choice is not null and admin_notified_at is null;
+  return found;
+end $$;
+
 -- 最新版沿用 013 的排程資料（含時段備註）；排不進時同交易建立事件。
 create or replace function public.route_save(
   p_master uuid, p_date date, p_stops jsonb, p_failed jsonb, p_depart_at timestamptz,
@@ -564,7 +578,7 @@ begin
   foreach f in array array[
     'master_unable(uuid,uuid,text,timestamptz)', 'trigger_unable_unschedulable(uuid)', 'unable_expire(timestamptz)',
     'unable_withdraw(uuid)', 'unable_rematch_options(uuid,timestamptz)',
-    'unable_rematch(uuid,timestamptz,timestamptz,timestamptz)'
+    'unable_rematch(uuid,timestamptz,timestamptz,timestamptz)', 'unable_claim_admin_notice(bigint)'
   ] loop
     execute format( 'revoke execute on function public.%s from public, anon, authenticated', f );
     execute format( 'grant execute on function public.%s to service_role', f );

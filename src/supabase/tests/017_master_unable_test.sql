@@ -321,6 +321,28 @@ select pg_temp.check( '前端只能執行三個案主入口，不能觸發或逾
     and not has_function_privilege( 'service_role', 'unable_cancel(bigint,text,timestamptz)', 'execute' )
     and not has_table_privilege( 'service_role', 'master_unable_events', 'insert' ))::text, 'true' );
 
+\echo '--- 選擇結果的管理者推播只領一次'
+select pg_temp.check( '已選擇的事件第一次領取成功',
+  unable_claim_admin_notice(( select id from master_unable_events
+    where order_id = pg_temp.id( 'withdraw' ) order by id desc limit 1 ))::text, 'true' );
+select pg_temp.check( '第二次領取失敗（不重發）',
+  unable_claim_admin_notice(( select id from master_unable_events
+    where order_id = pg_temp.id( 'withdraw' ) order by id desc limit 1 ))::text, 'false' );
+select pg_temp.check( '領取後記下時間',
+  ( select admin_notified_at is not null from master_unable_events
+    where order_id = pg_temp.id( 'withdraw' ) order by id desc limit 1 )::text, 'true' );
+insert into master_unable_events ( order_id, master_id, source, reason, deadline )
+  select order_id, master_id, 'master', '測試等待中', now() + interval '1 day' from master_unable_events
+  where order_id = pg_temp.id( 'withdraw' ) order by id desc limit 1;
+select pg_temp.check( '還沒選擇的事件不能領取',
+  unable_claim_admin_notice(( select id from master_unable_events
+    where order_id = pg_temp.id( 'withdraw' ) and choice is null ))::text, 'false' );
+select pg_temp.check( '不存在的事件回傳 false', unable_claim_admin_notice( -1 )::text, 'false' );
+select pg_temp.check( '只有 service_role 能領取',
+  ( has_function_privilege( 'service_role', 'unable_claim_admin_notice(bigint)', 'execute' )
+    and not has_function_privilege( 'authenticated', 'unable_claim_admin_notice(bigint)', 'execute' )
+    and not has_function_privilege( 'anon', 'unable_claim_admin_notice(bigint)', 'execute' ))::text, 'true' );
+
 \echo '--- 重複部署保留事件與授權，不擴大權限'
 create temp table counts17 as select ( select count(*) from master_unable_events ) as events,
   ( select count(*) from payment_events ) as payments;
