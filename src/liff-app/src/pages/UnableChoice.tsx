@@ -219,8 +219,8 @@ function ChoicePage({ orderId, customerId, mode }: { orderId: string; customerId
             <>
               <p>當天與隔天的路線已排定，可選擇後天起的時段。</p>
               <SlotPicker serverSlots={ slots } value={ slot } onChange={ setSlot } />
-              <p>送出後，重新預授權 <strong>$300</strong>（完工後才會請款）。
-                <InfoTip label="預授權說明">前一次預授權已立即取消，實際額度釋放時間依各家銀行規定。</InfoTip>
+              <p>送出後，會重新預授權 <strong>$300</strong>（暫時保留額度，不是扣款；正常完工會取消）。
+                <InfoTip label="預授權說明">送出時會先取消前一次預授權，再重新保留；前一次的額度釋放時間依各家銀行規定。</InfoTip>
               </p>
               <button type="button" className="btn primary block" onClick={ submit } disabled={ busy || !slot }>
                 { busy ? '處理中…' : '繼續媒合' }

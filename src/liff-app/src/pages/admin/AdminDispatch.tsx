@@ -90,7 +90,11 @@ export default function AdminDispatch() {
     if ( o.error || u.error ) {
       return setError(( o.error ?? u.error )!.message );
     }
-    setOrders( o.data as unknown as Order[]);
+    // 優先處理排最前面，彼此依新時段早到晚（查詢先排優先單，確保都在 200 筆內）；其餘維持時段順序
+    const rows = o.data as unknown as Order[];
+    const priority = rows.filter(( r ) => r.priority_rematch_at )
+      .sort(( a, b ) => Date.parse( a.slot_start ) - Date.parse( b.slot_start ));
+    setOrders([ ...priority, ...rows.filter(( r ) => !r.priority_rematch_at )]);
     setNames( Object.fromEntries(( u.data ?? []).map(( x ) => [ x.id, x.name ?? x.id.slice( 0, 6 )])));
   }, []);
   // 用 setTimeout 讓第一次載入在 effect 之後才開始（避免在 effect 內同步 setState）
