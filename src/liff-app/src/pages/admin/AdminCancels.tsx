@@ -122,6 +122,8 @@ function CancelCard({ row: r, compDefault, onSaved }: {
   const [ comp, setComp ] = useState( r.cancel_comp_due == null ? '' : String( r.cancel_comp_due ));
   const [ busy, setBusy ] = useState( false );
   const [ msg, setMsg ] = useState<string>();
+  const unable = r.cancelled_by === 'master_unable';
+  const cancelledBy = unable ? '師傅無法前往' : r.cancelled_by === 'customer' ? '案主取消' : '系統自動撤單';
   const flags = flagsOf( r );
   const dirty = type !== ( r.cancel_type ?? '' ) || comp !== ( r.cancel_comp_due == null ? '' : String( r.cancel_comp_due ));
 
@@ -147,36 +149,42 @@ function CancelCard({ row: r, compDefault, onSaved }: {
       </div>
       <div className="small">{ slotText( r.slot_start, r.slot_end )}　#{ r.order_id.slice( 0, 8 ).toUpperCase()}</div>
       <div className="small muted">
-        { shortTime( r.cancelled_at )} { r.cancelled_by === 'customer' ? '案主取消' : '系統自動撤單' }
+        { shortTime( r.cancelled_at )} { cancelledBy }
         　案主：{ r.customer_name ?? '—' }{ r.master_id && `　師傅：${r.master_name ?? '—'}` }
       </div>
       <div className="small">原因：{ r.cancel_reason ?? '—' }</div>
       { flags.length > 0 && <div className="notice small">⚠ { flags.join( '；' )}</div> }
-      <div className="field two-col" style={{ marginTop: 4 }}>
-        <div>
-          <label>取消類型</label>
-          <select className="input" value={ type } onChange={( e ) => {
-            const v = e.target.value as CancelType | '';
-            setType( v );
-            const c = prefillComp( v, r.cancel_fee, compDefault );
-            if ( c !== undefined ) {
-              setComp( c );
-            }
-          }}>
-            <option value="">未標記</option>
-            { Object.entries( CANCEL_TYPE_LABEL ).map(([ k, l ]) => <option key={ k } value={ k }>{ l }</option> )}
-          </select>
-        </div>
-        <div>
-          <label>應補償師傅（元）</label>
-          <input className="input" type="number" inputMode="numeric" min={ 0 } value={ comp } placeholder="例：220"
-            onChange={( e ) => setComp( e.target.value )} />
-        </div>
-      </div>
-      <div>
-        <button type="button" className="btn" disabled={ busy || !dirty } onClick={ save }>{ busy ? '儲存中…' : '儲存標記' }</button>
-        { msg && <span className="small">　{ msg }</span> }
-      </div>
+      { unable ? (
+        <div className="small">{ CANCEL_TYPE_LABEL.master_cancelled }｜應補償師傅 <strong>$0</strong></div>
+      ) : (
+        <>
+          <div className="field two-col" style={{ marginTop: 4 }}>
+            <div>
+              <label>取消類型</label>
+              <select className="input" value={ type } onChange={( e ) => {
+                const v = e.target.value as CancelType | '';
+                setType( v );
+                const c = prefillComp( v, r.cancel_fee, compDefault );
+                if ( c !== undefined ) {
+                  setComp( c );
+                }
+              }}>
+                <option value="">未標記</option>
+                { Object.entries( CANCEL_TYPE_LABEL ).map(([ k, l ]) => <option key={ k } value={ k }>{ l }</option> )}
+              </select>
+            </div>
+            <div>
+              <label>應補償師傅（元）</label>
+              <input className="input" type="number" inputMode="numeric" min={ 0 } value={ comp } placeholder="例：220"
+                onChange={( e ) => setComp( e.target.value )} />
+            </div>
+          </div>
+          <div>
+            <button type="button" className="btn" disabled={ busy || !dirty } onClick={ save }>{ busy ? '儲存中…' : '儲存標記' }</button>
+            { msg && <span className="small">　{ msg }</span> }
+          </div>
+        </>
+      )}
     </section>
   );
 }

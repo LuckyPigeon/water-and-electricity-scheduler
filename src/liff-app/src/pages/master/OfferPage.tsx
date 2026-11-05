@@ -1,7 +1,7 @@
 // 接單頁 /offers/:id（M-03、M-04、M-08）
 // - 派給我、等待回應：看分類、行政區、時段、照片／影片、房屋資訊 → 調整施工時間、補充說明 → 接單或拒絕
 //   接單時由 Edge Function 以 ORS 試排，排得進案主時段才算接單成功
-// - 已接下：顯示地址與我的說明，可按「無法前往」（L1：記錄並通知平台）
+// - 已接下：顯示地址與我的說明，可按「無法前往」（通知案主選擇）
 // - 其他（逾時、已拒絕、已取消…）：顯示對應提示（防止重複接單）
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -75,7 +75,8 @@ export default function OfferPage() {
           'eta',
         ).eq( 'id', id! ).maybeSingle(),
         supabase.rpc( 'my_offer_state', { p_order_id: id }),
-        supabase.from( 'dispatch_offers' ).select( 'deadline_at' ).eq( 'order_id', id! ).eq( 'master_id', me.id ).maybeSingle(),
+        supabase.from( 'dispatch_offers' ).select( 'deadline_at, response, decline_scope, close_note' )
+          .eq( 'order_id', id! ).eq( 'master_id', me.id ).maybeSingle(),
       ]);
       if ( o.error && o.error.code !== '22P02' ) {
         throw new Error( o.error.message );
@@ -83,7 +84,12 @@ export default function OfferPage() {
       if ( s.error && s.error.code !== '22P02' ) {
         throw new Error( s.error.message );
       }
-      const row = ( o.data as unknown as Order ) ?? null;
+      if ( d.error && d.error.code !== '22P02' ) {
+        throw new Error( d.error.message );
+      }
+      const rematched = d.data?.response === 'declined' && d.data.decline_scope === 'order'
+        && d.data.close_note === '師傅無法前往';
+      const row = rematched ? null : ( o.data as unknown as Order ) ?? null;
       setOrder( row );
       setState( s.data as string );
       setDeadline( d.data?.deadline_at ?? null );
