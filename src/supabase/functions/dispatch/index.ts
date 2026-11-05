@@ -773,6 +773,7 @@ interface TrialResult {
 }
 
 const DRIVE_FACTOR = 1.3;
+const ROUTE_EARLIEST_SEC = 7 * 3600; // 最早出發 07:00
 const boundaryMin = ( d: number ) => Math.max( Math.ceil( d * 1.2 ), d + 15 );
 
 function dayStartMs( date: string ): number {
@@ -808,7 +809,7 @@ export function buildOrsProblem( p: RoutePayload, mode: TravelMode ) {
     id: 1,
     profile: 'driving-car',
     ...( mode === 'matrix' ? { start_index: 0 } : { start: [ p.start.lng, p.start.lat ]}),
-    time_window: [ 7 * 3600, daySec - 1 ],
+    time_window: [ ROUTE_EARLIEST_SEC, daySec - 1 ],
     ...( breaks.length ? { breaks } : {}),
     ...( mode === 'speed_factor' ? { speed_factor: Math.round(( 1 / DRIVE_FACTOR ) * 100 ) / 100 } : {}),
   };
@@ -839,6 +840,61 @@ interface OrsStep {
   setup?: number;
   service?: number;
   waiting_time?: number;
+  duration?: number; // 到這一步為止的累計行車秒數
+}
+
+// 每站在時段內盡量早到（11/5 定案）：VROOM 會延後出發、讓整條路線不空等，
+// 結果上午單被推到時段尾端（例：下午單 13:00，上午單 11:47 才到）。
+// 這裡沿用 VROOM 的順序與行車時間，從最早可行的出發時間往前推：
+//   第一站以時段開始（或私人行程開始）為目標抵達，之後每站做完就出發，早到就等到時段開始；
+//   空檔留在站與站之間。往前推只會讓每一步更早或相同，任何一步比 VROOM 晚或超出時段就整個沿用 VROOM 的時間。
+export function retimeEarliest(
+  steps: OrsStep[],
+  jobs: { time_windows: number[][]}[],
+  breaks: { time_windows: number[][]}[],
+  dayStartSec: number,
+): OrsStep[] {
+  const work = steps.filter(( s ) => s.type === 'job' || s.type === 'break' );
+  const start = steps.find(( s ) => s.type === 'start' );
+  // 沒有累計行車時間就算不出車程，不能往前推（否則會排出開不到的時間）
+  if ( !start || !work.length || steps.some(( s ) => typeof s.duration !== 'number' ||
+    ( s.type !== 'start' && s.type !== 'end' && s.type !== 'job' && s.type !== 'break' ))) {
+    return steps;
+  }
+  const lowerBound = ( s: OrsStep ) => ( s.type === 'job' ? byStepId( jobs, s.id ) : byStepId( breaks, s.id ))
+    ?.time_windows[ 0 ]?.[ 0 ];
+  const leg = ( i: number ) => ( steps[ i ].duration ?? 0 ) - ( steps[ i - 1 ]?.duration ?? 0 );
+  const firstIdx = steps.indexOf( work[ 0 ]);
+  const firstLb = lowerBound( work[ 0 ]);
+  if ( firstLb === undefined ) {
+    return steps;
+  }
+  const depart = Math.max( dayStartSec, firstLb - leg( firstIdx ));
+  const out: OrsStep[] = [];
+  let t = depart;
+  for ( let i = 0; i < steps.length; i++ ) {
+    const s = steps[ i ];
+    if ( s.type === 'start' ) {
+      out.push({ ...s, arrival: depart, waiting_time: 0 });
+      continue;
+    }
+    const arrive = t + leg( i );
+    if ( s.type === 'end' ) {
+      out.push({ ...s, arrival: arrive, waiting_time: 0 });
+      continue;
+    }
+    const lb = lowerBound( s );
+    const tw = s.type === 'job' ? byStepId( jobs, s.id )?.time_windows[ 0 ] : undefined;
+    const begin = Math.max( arrive, lb ?? arrive );
+    const oldBegin = s.arrival + ( s.waiting_time ?? 0 );
+    if ( lb === undefined || begin > oldBegin + 1 || ( tw && begin > tw[ 1 ])) {
+      console.warn( 'retimeEarliest: 往前推的結果比 VROOM 晚或超出時段，沿用 VROOM 時間' );
+      return steps;
+    }
+    out.push({ ...s, arrival: arrive, waiting_time: begin - arrive });
+    t = begin + ( s.setup ?? 0 ) + ( s.service ?? 0 );
+  }
+  return out;
 }
 
 async function orsSolve( p: RoutePayload, mode: TravelMode ): Promise<Solution> {
@@ -850,7 +906,7 @@ async function orsSolve( p: RoutePayload, mode: TravelMode ): Promise<Solution> 
   }
   const r = await orsFetch( '/optimization', problem );
   const route = r.routes?.[ 0 ];
-  const steps = ( route?.steps ?? []) as OrsStep[];
+  const steps = retimeEarliest(( route?.steps ?? []) as OrsStep[], problem.jobs, breaks, ROUTE_EARLIEST_SEC );
   const unassigned = new Set((( r.unassigned ?? []) as { id: number }[])
     .map(( u ) => orders[ u.id - 1 ]?.id )
     .filter( Boolean ));
