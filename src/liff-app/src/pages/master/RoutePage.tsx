@@ -59,6 +59,7 @@ export default function RoutePage() {
 
   const [ route, setRoute ] = useState<DailyRoute | null>();
   const [ orders, setOrders ] = useState<Order[]>();
+  const [ rematchedIds, setRematchedIds ] = useState<string[]>([]);
   const [ media, setMedia ] = useState<Record<string, string>>({});
   const [ error, setError ] = useState<string>();
 
@@ -76,7 +77,21 @@ export default function RoutePage() {
       return setError(( r.error ?? o.error )!.message );
     }
     const rows = ( o.data ?? []) as unknown as Order[];
-    setRoute(( r.data as DailyRoute ) ?? null );
+    const dailyRoute = ( r.data as DailyRoute ) ?? null;
+    const missingIds = ( dailyRoute?.stops ?? []).flatMap(( s ) =>
+      s.type === 'order' && !rows.some(( row ) => row.id === s.order_id ) ? [ s.order_id ] : []);
+    let rematched: string[] = [];
+    if ( missingIds.length > 0 ) {
+      const { data, error: offerError } = await supabase.from( 'dispatch_offers' ).select( 'order_id' )
+        .eq( 'master_id', me.id ).eq( 'response', 'declined' ).eq( 'decline_scope', 'order' )
+        .eq( 'close_note', '師傅無法前往' ).in( 'order_id', missingIds );
+      if ( offerError ) {
+        return setError( offerError.message );
+      }
+      rematched = data.map(( offer ) => offer.order_id );
+    }
+    setRematchedIds( rematched );
+    setRoute( dailyRoute );
     setOrders( rows );
     setMedia( await signedUrls( rows.flatMap(( x ) => x.media_paths )));
   }, [ date, me.id ]);
@@ -129,7 +144,14 @@ export default function RoutePage() {
       { route?.stops.map(( s, i ) => (
         s.type === 'personal'
           ? <PersonalRow key={ `p${s.job_id}` } stop={ s } />
-          : byId.get( s.order_id ) && (
+          : rematchedIds.includes( s.order_id ) ? (
+            <section key={ s.order_id } className="card route-stop cancelled">
+              <div className="admin-head">
+                <strong>第 { s.seq } 站</strong>
+                <span className="status-tag">無法前往</span>
+              </div>
+            </section>
+          ) : byId.get( s.order_id ) && (
             <StopCard key={ s.order_id } seq={ s.seq } order={ byId.get( s.order_id )! } eta={ s.eta } media={ media }
               catName={ catName } onChanged={ load } next={ nextText( route.stops, i, byId )} />
           )
@@ -141,9 +163,9 @@ export default function RoutePage() {
           { others.map(( o ) => (
             <StopCard key={ o.id } order={ o } media={ media } catName={ catName } onChanged={ load }
               note={
-                o.master_cancelled_at ? '已回報無法前往，平台會聯繫案主。'
-                  : o.route_failed_at ? '前一晚排程排不進這張單，平台會聯絡你處理。'
-                    : undefined
+                o.route_failed_at
+                  ? '前一晚排程排不進這張單。'
+                  : undefined
               } />
           ))}
         </>
@@ -153,13 +175,14 @@ export default function RoutePage() {
   );
 }
 
-// 這一站之後的下一個行程：下一站訂單（跳過已取消的）或私人行程；沒有就是最後一站
+// 這一站之後的下一個行程：下一站仍可前往的訂單或私人行程；沒有就是最後一站
 function nextText( stops: RouteStop[], i: number, byId: Map<string, Order> ): string {
   for ( const s of stops.slice( i + 1 )) {
     if ( s.type === 'personal' ) {
       return `下一個行程：${hhmm( s.start )} 私人行程`;
     }
-    if ( byId.get( s.order_id )?.status !== 'cancelled' ) {
+    const order = byId.get( s.order_id );
+    if ( order && order.status !== 'cancelled' && !order.master_cancelled_at ) {
       return `下一個行程：第 ${s.seq} 站，預計 ${hhmm( s.eta )} 抵達`;
     }
   }
@@ -213,9 +236,10 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
           { eta ? `預計 ${hhmm( eta )} 抵達` : slotText( o.slot_start, o.slot_end )}
         </strong>
         <span className={ `status-tag s-${o.status}` } style={{ flexShrink: 0 }}>
-          { cancelled ? '案主已取消'
-            : o.status === 'completed' ? ( o.estimate_only ? '只估價，未施工' : '已完工' )
-              : o.status === 'in_progress' ? '施工中' : '待施工' }
+          { o.master_cancelled_at ? '無法前往'
+            : cancelled ? '案主已取消'
+              : o.status === 'completed' ? ( o.estimate_only ? '只估價，未施工' : '已完工' )
+                : o.status === 'in_progress' ? '施工中' : '待施工' }
         </span>
       </div>
       { o.slot_note && !cancelled && (
@@ -233,8 +257,11 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
           `施工約 ${o.estimated_duration ?? o.default_duration ?? '?'} 分`,
         ].filter( Boolean ).join( '｜' )}
       </div>
-      { next && !cancelled && o.status !== 'completed' && <div className="small">{ next }</div> }
+      { next && !cancelled && !o.master_cancelled_at && o.status !== 'completed' && <div className="small">{ next }</div> }
       { note && <p className="notice small">{ note }</p> }
+      { o.master_cancelled_at && !o.route_failed_at && (
+        <p className="notice small">已回報無法前往，已通知案主選擇。</p>
+      )}
       <div>{ o.address }</div>
       { propertyText( o.property_info ) && <div className="small">{ propertyText( o.property_info )}</div> }
       { intakeLines( o.intake_answers ).length > 0 && <div className="small">{ intakeLines( o.intake_answers ).join( '・' )}</div> }
@@ -260,7 +287,7 @@ function StopCard({ seq, order: o, eta, media, catName, onChanged, note, next }:
         </div>
       )}
 
-      { !cancelled && o.status !== 'completed' && o.lat != null && o.lng != null && (
+      { !cancelled && !o.master_cancelled_at && o.status !== 'completed' && o.lat != null && o.lng != null && (
         <a className="btn block" target="_blank" rel="noreferrer" href={ navUrl( o.lat, o.lng )}>Google 地圖導航</a>
       )}
 

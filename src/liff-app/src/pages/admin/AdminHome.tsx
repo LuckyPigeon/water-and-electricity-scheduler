@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase';
 
 interface Counts {
   dispatching: number;
+  priority: number;
   reschedule: number;
   unable: number;
   routeFailed: number;
@@ -30,13 +31,15 @@ export default function AdminHome() {
     const now = new Date().toISOString();
     const since = new Date( Date.now() - 30 * 86400_000 ).toISOString();
     const count = { count: 'exact' as const, head: true };
-    const [ d, r, u, f, c, x ] = await Promise.all([
+    const [ d, p, r, u, f, c, x ] = await Promise.all([
       supabase.from( 'orders' ).select( 'id', count )
         .in( 'status', [ 'pending_dispatch', 'dispatched' ]).is( 'needs_reschedule_at', null ).gte( 'slot_end', now ),
+      supabase.from( 'orders' ).select( 'id', count ).not( 'priority_rematch_at', 'is', null ),
       supabase.from( 'orders' ).select( 'id', count )
         .eq( 'status', 'pending_dispatch' ).not( 'needs_reschedule_at', 'is', null ),
       supabase.from( 'orders' ).select( 'id', count )
-        .not( 'master_cancelled_at', 'is', null ).in( 'status', [ 'accepted', 'scheduled' ]).gte( 'slot_end', now ),
+        .not( 'master_cancelled_at', 'is', null ).is( 'route_failed_at', null )
+        .in( 'status', [ 'accepted', 'scheduled' ]).gte( 'slot_end', now ),
       supabase.from( 'orders' ).select( 'id', count )
         .not( 'route_failed_at', 'is', null ).eq( 'status', 'accepted' ).gte( 'slot_end', now ),
       supabase.from( 'orders' ).select( 'id', count )
@@ -46,12 +49,12 @@ export default function AdminHome() {
     const cal = await supabase.from( 'gov_calendar' ).select( 'day', count )
       .gte( 'day', taipeiDate( 0 )).lte( 'day', taipeiDate( 7 ));
     setCalendarDays( cal.error ? undefined : cal.count ?? 0 );
-    const err = d.error ?? r.error ?? u.error ?? f.error ?? c.error ?? x.error;
+    const err = d.error ?? p.error ?? r.error ?? u.error ?? f.error ?? c.error ?? x.error;
     if ( err ) {
       return setError( err.message );
     }
     setCounts({
-      dispatching: d.count ?? 0, reschedule: r.count ?? 0, unable: u.count ?? 0,
+      dispatching: d.count ?? 0, priority: p.count ?? 0, reschedule: r.count ?? 0, unable: u.count ?? 0,
       routeFailed: f.count ?? 0, unmarked: c.count ?? 0, disputes: x.count ?? 0,
     });
   }, []);
@@ -88,6 +91,7 @@ export default function AdminHome() {
               <strong>派單狀態</strong>
               <div className="small muted">派單中 { n( counts?.dispatching )}</div>
               <Badges items={[
+                [ '優先處理', counts?.priority ],
                 [ '等案主改時段', counts?.reschedule ],
                 [ '師傅無法前往', counts?.unable ],
               ]} />

@@ -2,7 +2,7 @@
 // - 派出時間、等待時長、逾時／拒絕／試排排不進的改派紀錄
 // - 所有師傅都排不進、已推播案主改時段的訂單，與案主是否已回應
 // - 改時段也沒有師傅能接：系統已立即取消並通知管理者（012），顯示取消原因
-// - 師傅回報無法前往（A-03：L2 前由管理者手動聯繫案主）
+// - 師傅回報無法前往與案主選擇結果（A-03）
 // - ORS 自我測試（計劃第六章：W3 實測 ORS 是否接受 speed_factor）
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -11,6 +11,7 @@ import { orsSelftest } from '../../lib/dispatch';
 import { minutesSince, OFFER_RESPONSE_LABEL, orderStatusLabel, shortTime, slotText } from '../../lib/format';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
+import UnableChoiceStatus, { type UnableEvent } from './UnableChoiceStatus';
 
 interface Offer {
   master_id: string;
@@ -40,6 +41,8 @@ interface Order {
   needs_reschedule_at: string | null;
   reschedule_count: number;
   cancel_reason: string | null;
+  priority_rematch_at: string | null;
+  master_unable_events: UnableEvent[];
   master_cancelled_at: string | null;
   master_cancel_reason: string | null;
   estimate_only: boolean;
@@ -71,10 +74,16 @@ export default function AdminDispatch() {
       supabase.from( 'orders' )
         .select( 'id, category, district, slot_start, slot_end, status, created_at, assigned_master_id, ' +
           'needs_reschedule_at, reschedule_count, cancel_reason, master_cancelled_at, master_cancel_reason, estimate_only, ' +
+          'priority_rematch_at, ' +
+          'master_unable_events!master_unable_events_order_id_fkey(id, source, reason, deadline, choice, ' +
+          'new_slot_start, new_slot_end), ' +
           'dispatch_offers(master_id, offered_at, response, responded_at, deadline_at, close_note), ' +
           'dispatch_trials(master_id, estimated_ok, ors_ok, outcome, duration_used, created_at)' )
         .gte( 'slot_end', since )
+        .order( 'priority_rematch_at', { ascending: false, nullsFirst: false })
         .order( 'slot_start' )
+        .order( 'id', { ascending: false, referencedTable: 'master_unable_events' })
+        .limit( 1, { referencedTable: 'master_unable_events' })
         .limit( 200 ),
       supabase.from( 'users' ).select( 'id, name' ),
     ]);
@@ -108,7 +117,7 @@ export default function AdminDispatch() {
       return Boolean( o.needs_reschedule_at ) || ( o.reschedule_count > 0 && o.status !== 'cancelled' );
     }
     if ( filter === 'unable' ) {
-      return Boolean( o.master_cancelled_at );
+      return o.master_unable_events.length > 0 || Boolean( o.master_cancelled_at );
     }
     return true;
   });
@@ -134,6 +143,7 @@ export default function AdminDispatch() {
 
       { shown.map(( o ) => {
         const offers = [ ...o.dispatch_offers ].sort(( a, b ) => a.offered_at.localeCompare( b.offered_at ));
+        const [ unable ] = o.master_unable_events;
         const pending = offers.find(( x ) => x.response === 'pending' );
         return (
           <section key={ o.id } className="card admin-order">
@@ -141,6 +151,7 @@ export default function AdminDispatch() {
               <strong>{ catName( o.category )}｜{ o.district }</strong>
               <span className={ `status-tag s-${o.status}` }>{ orderStatusLabel( o )}</span>
             </div>
+            { o.priority_rematch_at && <strong className="small warn-text">優先處理</strong> }
             <div className="small">{ slotText( o.slot_start, o.slot_end )}　#{ o.id.slice( 0, 8 ).toUpperCase()}</div>
             <div className="small muted">下單 { shortTime( o.created_at )}
               { o.assigned_master_id && `　師傅：${names[ o.assigned_master_id ] ?? '—'}` }
@@ -153,8 +164,13 @@ export default function AdminDispatch() {
               <div className="small">案主已改時段 { o.reschedule_count } 次</div>
             )}
             { o.status === 'cancelled' && o.cancel_reason && <div className="small muted">取消：{ o.cancel_reason }</div> }
-            { o.master_cancelled_at && (
-              <div className="notice">師傅回報無法前往（{ shortTime( o.master_cancelled_at )}）：{ o.master_cancel_reason }　→ 請聯繫案主</div>
+            { unable ? (
+              <div className="notice">
+                { unable.source === 'master' ? '師傅回報無法前往' : '排不進路線' }：{ unable.reason }
+                <div><UnableChoiceStatus event={ unable } /></div>
+              </div>
+            ) : o.master_cancelled_at && (
+              <div className="notice">師傅回報無法前往（{ shortTime( o.master_cancelled_at )}）：{ o.master_cancel_reason }</div>
             )}
             { offers.length > 0 && (
               <table className="mini-table">
