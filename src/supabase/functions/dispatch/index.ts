@@ -9,7 +9,8 @@
 //                                                     師傅接單：ORS 試排，排得進才算接單成功
 //   { action: "respond", order_id, decision: "decline", scope: "slot" | "order" }
 //                                                     師傅拒絕（這個時段不行／不接這張單）→ 改派下一位
-//   { action: "unable", order_id, reason }            師傅「無法前往」（L1 提示型：記錄＋通知管理者）
+//   { action: "unable", order_id, reason }            師傅「無法前往」：通知案主選擇與管理者
+//   { action: "unable_choice", order_id, event_id }   案主 SQL 選擇成功後通知管理者；前端另呼叫 kick 派單
 //   { action: "start", order_id }                     師傅開始施工（只能預約當天；管理者測試帳號可提前）
 //   { action: "complete", order_id, amount?, estimate_only? }
 //                                                     師傅完工：解除預授權、收媒合完成費 $0、推播案主（按鈕「評價師傅」）
@@ -127,6 +128,8 @@ Deno.serve( async ( req: Request ) => {
         return json( await respond( user, uuid( body.order_id ), body ));
       case 'unable':
         return json( await unable( user, uuid( body.order_id ), String( body.reason ?? '' )));
+      case 'unable_choice':
+        return json( await notifyUnableChoice( user, uuid( body.order_id ), body.event_id ));
       case 'start':
         return json( await startWork( user, uuid( body.order_id )));
       case 'complete':
@@ -354,21 +357,104 @@ async function respond( user: Me, orderId: string, body: Record<string, unknown>
 }
 
 // ---------------------------------------------------------------------
-// 無法前往（L1）：記錄＋推播管理者
+// 無法前往：SQL 負責狀態，這裡負責通知
 // ---------------------------------------------------------------------
+interface UnableNotice {
+  outcome: string;
+  event_id: number;
+  order_id: string;
+  source: 'master' | 'unschedulable';
+  reason: string;
+  master_name?: string | null;
+  deadline: string;
+  created_at?: string;
+  deadline_passed: boolean;
+  slot_start: string;
+  slot_end: string;
+  new_slot_start?: string;
+  new_slot_end?: string;
+  choice?: 'withdraw' | 'rematch' | 'expired' | 'reauth_failed' | null;
+  customer_line_user_id?: string;
+  admin_line_user_ids?: string[];
+}
+
+async function withUnableCreatedAt( r: UnableNotice ): Promise<UnableNotice> {
+  if ( r.created_at ) {
+    return r;
+  }
+  const { data, error } = await db.from( 'master_unable_events' ).select( 'created_at' )
+    .eq( 'id', r.event_id ).single();
+  if ( error || !data ) {
+    throw new Error( `master_unable_events: ${error?.message ?? 'event not found'}` );
+  }
+  return { ...r, created_at: data.created_at };
+}
+
+function unableCreatedAfterDeadline( r: UnableNotice ) {
+  return Date.parse( r.created_at! ) >= Date.parse( r.deadline );
+}
+
+async function notifyUnable( r: UnableNotice ) {
+  r = await withUnableCreatedAt( r );
+  if ( !unableCreatedAfterDeadline( r ) && !r.deadline_passed && Date.now() < Date.parse( r.deadline )) {
+    await push( r.customer_line_user_id ?? '', [ masterUnableCustomerFlex( r )]);
+  }
+  for ( const id of r.admin_line_user_ids ?? []) {
+    await push( id, [ masterUnableAdminFlex( r )]);
+  }
+}
+
 async function unable( user: Me, orderId: string, reason: string ) {
-  const r = await rpc<{ outcome: string; admin_line_user_ids?: string[]}>( 'master_unable', {
+  const r = await rpc<UnableNotice>( 'master_unable', {
     p_order_id: orderId, p_master: user.id, p_reason: reason,
   });
   if ( r.outcome === 'recorded' ) {
-    const { data: o } = await db.from( 'orders' )
-      .select( 'slot_start, slot_end, district, address' ).eq( 'id', orderId ).single();
-    const msg = masterUnableAdminFlex( orderId, o, reason.trim());
-    for ( const id of r.admin_line_user_ids ?? []) {
-      await push( id, [ msg ]);
-    }
+    await notifyUnable( r );
   }
   return { outcome: r.outcome };
+}
+
+// 前端先呼叫 SQL，再帶回 event_id；不採信前端傳入的選擇或時段。
+async function notifyUnableChoice( user: Me, orderId: string, eventId: unknown ) {
+  if ( !Number.isSafeInteger( eventId ) || Number( eventId ) <= 0 ) {
+    throw new HttpError( 400, 'bad_event_id' );
+  }
+  const { data: o, error: orderError } = await db.from( 'orders' )
+    .select( 'customer_id, slot_start, slot_end' ).eq( 'id', orderId ).maybeSingle();
+  if ( orderError ) {
+    throw new Error( orderError.message );
+  }
+  if ( !o || o.customer_id !== user.id ) {
+    throw new HttpError( 403, 'not_your_order' );
+  }
+  const { data: e, error } = await db.from( 'master_unable_events' ).select( '*' )
+    .eq( 'order_id', orderId ).eq( 'id', eventId ).maybeSingle();
+  if ( error ) {
+    throw new Error( error.message );
+  }
+  if ( !e || ![ 'withdraw', 'rematch', 'reauth_failed' ].includes( e.choice )) {
+    throw new HttpError( 400, 'unable_choice_not_completed' );
+  }
+  await notifyUnableResult({ ...o, ...e, event_id: e.id, outcome: e.choice } as UnableNotice );
+  return { outcome: e.choice };
+}
+
+async function notifyUnableResult( r: UnableNotice ) {
+  const claimed = await rpc<boolean>( 'unable_claim_admin_notice', { p_event_id: r.event_id });
+  if ( !claimed ) {
+    return;
+  }
+  let ids = r.admin_line_user_ids;
+  if ( !ids ) {
+    const { data, error } = await db.from( 'users' ).select( 'line_user_id' ).eq( 'role', 'admin' );
+    if ( error ) {
+      throw new Error( error.message );
+    }
+    ids = ( data ?? []).map(( u ) => u.line_user_id );
+  }
+  for ( const id of ids ) {
+    await push( id, [ unableResultAdminFlex( r )]);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -405,6 +491,7 @@ async function completeWork( user: Me, orderId: string, amountRaw: unknown, esti
 interface CancelResult {
   outcome: 'cancelled' | 'already' | 'not_allowed' | 'not_found' | 'fee_changed';
   fee?: number;
+  event_id?: number;
   master_line_user_id?: string | null;
   slot_start?: string;
   slot_end?: string;
@@ -424,6 +511,9 @@ async function cancelOrder( user: Me, orderId: string, body: Record<string, unkn
   const r = await rpc<CancelResult>( 'order_cancel_by_customer', {
     p_order_id: orderId, p_customer: user.id, p_reason: reason, p_expected_fee: expected,
   });
+  if ( r.outcome === 'cancelled' && r.event_id ) {
+    await notifyUnableChoice( user, orderId, r.event_id );
+  }
   if ( r.outcome === 'cancelled' && r.master_line_user_id ) {
     await push( r.master_line_user_id, [ cancelledToMasterFlex( r )]);
   }
@@ -470,13 +560,14 @@ async function reportIssue( user: Me, orderId: string, body: Record<string, unkn
 // ---------------------------------------------------------------------
 // 前一晚排程（M-05、C-07）
 //   排完寫回 daily_routes → 推播師傅「明日路線已排好」、推播案主預計抵達時間（新的或有變才推）、
-//   排不進的單推播管理者（L1 手動聯繫案主）
+//   排不進的單通知案主選擇與管理者
 // ---------------------------------------------------------------------
 interface RouteSaveResult {
   stops: number;
   notify: { order_id: string; eta: string; slot_start: string; slot_end: string; changed: boolean;
     has_slot_note?: boolean; customer_line_user_id: string }[];
-  failed: { order_id: string; note: string; slot_start: string; slot_end: string; address: string; category: string }[];
+  failed: { order_id: string; note: string; slot_start: string; slot_end: string; address: string;
+    category: string; unable: UnableNotice | null }[];
   admin_line_user_ids: string[];
 }
 
@@ -521,12 +612,13 @@ async function scheduleMaster( masterId: string, date: string ) {
       etaFlex( n.order_id, n.eta, n.slot_start, n.slot_end, n.changed, n.has_slot_note ),
     ]);
   }
-  // 管理者：排不進的單
-  if ( saved.failed.length ) {
-    const msg = routeFailedAdminFlex( date, saved.failed );
-    for ( const id of saved.admin_line_user_ids ?? []) {
-      await push( id, [ msg ]);
+  // SQL 017 在同一交易建立事件，直接使用回傳的通知資料。
+  for ( const f of saved.failed ) {
+    if ( !f.unable ) {
+      console.warn( 'route_save missing unable notice', { order_id: f.order_id });
+      continue;
     }
+    await notifyUnable( f.unable );
   }
   return {
     master_id: masterId, date, outcome: 'scheduled', stops: saved.stops,
@@ -589,8 +681,16 @@ async function tick() {
   }
   result.auto_cancelled = cancelled.length;
 
+  const unableExpired = await rpc<{ customer_line_user_id: string; info: UnableNotice }[]>( 'unable_expire', {});
+  for ( const e of unableExpired ) {
+    const info = await withUnableCreatedAt( e.info );
+    await push( e.customer_line_user_id, [ unableExpiredFlex( info )]);
+    await notifyUnableResult( info );
+  }
+  result.unable_expired = unableExpired.length;
+
   // 4. 前一晚排程：21:00 截止後，隔天（或今天還沒排到的）已接單 → ORS 排程、推播師傅與案主
-  //    ORS 失敗不寫入，下一輪 tick 自動重試；排不進的單由管理者處理，不自動重試
+  //    ORS 失敗不寫入，下一輪 tick 自動重試；排不進的單交由案主選擇，不自動重試
   const targets = await rpc<{ master_id: string; route_date: string }[]>( 'route_targets', {});
   const routed = [];
   for ( const t of targets ) {
@@ -1053,6 +1153,7 @@ interface Card {
   box?: { label: string; text: string; hint?: string }; // 淺綠底框（師傅的補充說明）
   notes?: string[];
   button?: { label: string; path: string };
+  secondButton?: { label: string; path: string };
 }
 
 function card( c: Card ): LineMessage {
@@ -1094,7 +1195,10 @@ function card( c: Card ): LineMessage {
           contents: [{
             type: 'button', style: 'primary', color: GREEN,
             action: { type: 'uri', label: c.button.label, uri: liffLink( c.button.path )},
-          }],
+          }, ...( c.secondButton ? [{
+            type: 'button', style: 'secondary',
+            action: { type: 'uri', label: c.secondButton.label, uri: liffLink( c.secondButton.path )},
+          }] : [])],
         },
       } : {}),
     },
@@ -1140,18 +1244,72 @@ function noMasterAdminFlex( orderId: string, category: string, district: string,
   });
 }
 
-// 管理者：師傅無法前往（M-08 L1 提示型）。要管理者處理，用橘色
-function masterUnableAdminFlex( orderId: string,
-  o: { slot_start: string; slot_end: string; address: string } | null, reason: string ): LineMessage {
-  const no = orderId.slice( 0, 8 ).toUpperCase();
+function unableSlotText( start: string ) {
+  const p = taipeiParts( start );
+  return `${p.m}/${p.d}（${p.wd}）${SLOT_NAME[ p.t.slice( 0, 2 )] ?? ''}`;
+}
+
+function unableDeadlineText( deadline: string ) {
+  const p = taipeiParts( deadline );
+  return `${p.m}/${p.d}（${p.wd}） ${p.t}`;
+}
+
+function masterUnableCustomerFlex( r: UnableNotice ): LineMessage {
+  const slot = unableSlotText( r.slot_start );
+  const intro = r.source === 'unschedulable' ? '原定師傅無法在您的時段前往，' : '師傅臨時無法前往，';
   return card({
-    alt: `師傅無法前往：訂單 ${no}`,
-    kicker: '師傅無法前往', color: ORANGE, title: o ? slotText( o.slot_start, o.slot_end ) : `訂單 ${no}`,
-    lines: [
-      ...( o ? [ `訂單 ${no}｜${o.address}` ] : []),
-      `原因：${reason}`,
-    ],
-    notes: [ '請聯繫案主處理（L2 自動流程上線前）。' ],
+    alt: `師傅無法前往：${slot} 的預約需要您選擇`,
+    kicker: '師傅無法前往', color: ORANGE, title: `${slot} 的預約需要您選擇`,
+    lines: [ `${intro}請選擇撤單或繼續媒合。繼續媒合施工日可能延到其他天，我們會盡快為您找到師傅。` ],
+    notes: [ `撤單不收任何費用。${unableDeadlineText( r.deadline )} 前未選擇，將自動為您撤單並解除預授權。` ],
+    button: { label: '撤單', path: `/orders/${r.order_id}/unable/withdraw` },
+    secondButton: { label: '繼續媒合', path: `/orders/${r.order_id}/unable/rematch` },
+  });
+}
+
+function unableExpiredFlex( r: UnableNotice ): LineMessage {
+  return card({
+    alt: `已為您撤單：${unableSlotText( r.slot_start )} 的預約`,
+    kicker: '已為您撤單', color: RED, title: `${unableSlotText( r.slot_start )} 的預約`,
+    lines: [ unableCreatedAfterDeadline( r )
+      ? '師傅臨時無法前往，已為您撤單，不收任何費用。'
+      : '您未在預約時段前選擇，已為您撤單，不收任何費用。' ],
+    notes: [ '預授權已解除，實際額度釋放時間依各家銀行規定。' ],
+    button: { label: '重新預約', path: '/order/new' },
+  });
+}
+
+function masterUnableAdminFlex( r: UnableNotice ): LineMessage {
+  const late = unableCreatedAfterDeadline( r );
+  const status = late ? '師傅無法前往' : '已通知案主選擇';
+  return card({
+    alt: `${status}：${r.master_name ?? '師傅'}無法前往 ${unableSlotText( r.slot_start )}`,
+    kicker: status,
+    title: `${r.master_name ?? '師傅'}無法前往 ${unableSlotText( r.slot_start )}`,
+    lines: [ r.source === 'unschedulable' ? '前一晚排程排不進' : r.reason ],
+    notes: [ late ? '已過預約時段，系統將自動撤單'
+      : `案主會選擇撤單或繼續媒合，${unableDeadlineText( r.deadline )} 前未選擇自動撤單` ],
+    button: { label: '查看派單狀態', path: '/admin/dispatch' },
+  });
+}
+
+function unableResultAdminFlex( r: UnableNotice ): LineMessage {
+  if ( r.choice === 'rematch' ) {
+    return card({
+      alt: `優先處理：${unableSlotText( r.new_slot_start! )}`,
+      kicker: '優先處理', color: ORANGE, title: slotText( r.new_slot_start!, r.new_slot_end! ),
+      lines: [ '師傅無法前往後，案主選擇繼續媒合，已回到待派單' ],
+      button: { label: '查看派單狀態', path: '/admin/dispatch' },
+    });
+  }
+  const expiredStatus = unableCreatedAfterDeadline( r ) ? '已過預約時段，已自動撤單' : '案主未回覆，已自動撤單';
+  const status = r.choice === 'expired' ? expiredStatus
+    : r.choice === 'reauth_failed' ? '重新預授權失敗，已撤單' : '案主已選擇撤單';
+  return card({
+    alt: `${status}：${unableSlotText( r.slot_start )}`,
+    kicker: status, title: slotText( r.slot_start, r.slot_end ),
+    lines: [ '師傅無法前往，已撤單並解除預授權，不收任何費用。' ],
+    notes: [ '不用處理' ],
     button: { label: '查看派單狀態', path: '/admin/dispatch' },
   });
 }
@@ -1170,21 +1328,6 @@ function disputeAdminFlex( orderId: string, r: DisputeResult ): LineMessage {
     ],
     notes: [ '請在 48 小時內聯繫雙方；詳細內容在 Supabase 的 disputes 資料表（或檢視 dispute_list）。' ],
     button: { label: '開啟後台', path: '/admin' },
-  });
-}
-
-// 管理者：前一晚排程排不進（M-05）。可能有好幾張，每張一行；要管理者處理，用橘色
-function routeFailedAdminFlex( date: string, failed: RouteSaveResult[ 'failed' ]): LineMessage {
-  return card({
-    alt: `前一晚排程排不進：${date}，共 ${failed.length} 張`,
-    kicker: '前一晚排程排不進', color: ORANGE, title: `${date}｜共 ${failed.length} 張`,
-    lines: failed.map(( f ) =>
-      `・${f.order_id.slice( 0, 8 ).toUpperCase()}｜${f.category ?? ''}｜${slotText( f.slot_start, f.slot_end )}｜${f.address}` ),
-    notes: [
-      '這些單還是「已接單」、沒有排進師傅路線，也沒有通知案主抵達時間。請聯繫師傅與案主處理（L2 前手動），' +
-        '處理後可在後台「排程」頁重跑。',
-    ],
-    button: { label: '查看排程', path: '/admin/routes' },
   });
 }
 
