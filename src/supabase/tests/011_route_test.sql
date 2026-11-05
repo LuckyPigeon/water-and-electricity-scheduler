@@ -129,14 +129,14 @@ insert into r select route_save( '00000000-0000-0000-0000-0000000000b1', '2026-1
     jsonb_build_object( 'type', 'order', 'order_id', ( select id from t where k = 'oa' ), 'eta', '2026-10-21 09:40+08' ),
     jsonb_build_object( 'type', 'order', 'order_id', ( select id from t where k = 'ob' ), 'eta', '2026-10-21 14:20+08' )),
   '[]', '2026-10-21 09:05+08', 30, '2026-10-20 21:30+08' );
-select pg_temp.check( '管理者重跑：oa 時間沒變不推播、ob 新排進去推播',
-  ( select string_agg( n ->> 'changed', ',' ) from r, jsonb_array_elements( v -> 'notify' ) n ), 'false' );
-select pg_temp.check( 'ob 排進去後清掉排不進標記',
+select pg_temp.check( 'L2：管理者重跑不再把等待案主選擇的 ob 排回去',
+  ( select string_agg( n ->> 'changed', ',' ) from r, jsonb_array_elements( v -> 'notify' ) n ), null );
+select pg_temp.check( 'L2：ob 仍保留排不進標記，等待案主選擇',
   ( select status || ' ' || coalesce( route_failed_note, '-' ) from orders where id = ( select id from t where k = 'ob' )),
-  'scheduled -' );
-select pg_temp.check( '重新編號 seq 1、2',
+  'accepted 抵達時間不在案主時段內' );
+select pg_temp.check( 'L2：略過等待案主選擇的站，重新編號 seq 1',
   ( select string_agg( s ->> 'seq', ',' ) from daily_routes, jsonb_array_elements( stops ) s
-    where master_id = '00000000-0000-0000-0000-0000000000b1' and route_date = '2026-10-21' ), '1,2' );
+    where master_id = '00000000-0000-0000-0000-0000000000b1' and route_date = '2026-10-21' ), '1' );
 
 delete from r;
 insert into r select route_save( '00000000-0000-0000-0000-0000000000b1', '2026-10-21',

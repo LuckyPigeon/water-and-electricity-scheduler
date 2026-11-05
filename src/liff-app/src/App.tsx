@@ -9,6 +9,7 @@ import StepMedia from './pages/order/StepMedia';
 import StepSlot from './pages/order/StepSlot';
 import StepConfirm from './pages/order/StepConfirm';
 import Reschedule from './pages/Reschedule';
+import UnableChoice from './pages/UnableChoice';
 import MasterHome from './pages/master/MasterHome';
 import MasterSettings from './pages/master/MasterSettings';
 import PersonalJobs from './pages/master/PersonalJobs';
@@ -39,6 +40,8 @@ export default function App() {
           </Route>
           <Route path="/orders/:id" element={ <OrderDone /> } />
           <Route path="/orders/:id/reschedule" element={ <Reschedule /> } />
+          <Route path="/orders/:id/unable/withdraw" element={ <UnableChoice mode="withdraw" /> } />
+          <Route path="/orders/:id/unable/rematch" element={ <UnableChoice mode="rematch" /> } />
           <Route path="/orders/:id/cancel" element={ <CancelOrder /> } />
           <Route path="/orders/:id/report" element={ <ReportIssue /> } />
           <Route path="/master" element={ <MasterHome /> } />

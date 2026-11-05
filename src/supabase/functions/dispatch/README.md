@@ -270,6 +270,73 @@ update disputes set status = 'closed', admin_note = '已聯繫，師傅回修' w
 select * from comp_orders where month = date_trunc('month', now() at time zone 'Asia/Taipei')::date;
 ```
 
+## L2 第四包部署／測試步驟（師傅無法前往）
+
+1. **SQL Editor**（開發用 Supabase）：先確認已依序跑過 011～016，再跑最新 `017_master_unable_flow.sql`（含 `bc7c9bd` 的 `admin_notified_at` 與 `unable_claim_admin_notice`，可重複執行；已跑舊版 017 也要重跑）。本次 dispatch 修正不改 SQL。
+2. **Edge Functions → dispatch → Code**：貼上新版 `index.ts` → Deploy；Secrets 不用改，Verify JWT 維持關閉。
+3. 用接開發用 Supabase 的 LIFF 前端部署驗收，確認已含 4-3 的案主頁面和 4-4 的後台／師傅頁面，並確認 `LIFF_URL` 指向該驗收入口、`008` 的 tick 正常執行。
+4. **合併 master 前**：正式環境依序補齊 011～017，再部署同版 dispatch，最後讓正式前端上線；由使用者手動部署。
+
+**4-3 前端串接契約**
+
+- 撤單：先以使用者 JWT 呼叫 RPC `unable_withdraw({ p_order_id })`。回傳 `outcome = withdraw` 後，呼叫 dispatch `{ action: 'unable_choice', order_id, event_id }`，event_id 使用 SQL 回傳的數字。
+- 繼續媒合：先以使用者 JWT 呼叫 RPC `unable_rematch({ p_order_id, p_slot_start, p_slot_end })`；回傳 `rematch` 時呼叫同一個 `unable_choice`，再以既有 `kick` 派單；回傳 `reauth_failed` 時也通知，但不 kick。
+- `unable_choice` 的 event_id 必須傳數字，字串會回 400。只通知管理者，不做 SQL 選擇、不派單、不通知原師傅。只接受訂單本人與該訂單已完成的 withdraw／rematch／reauth_failed 事件，從資料庫讀取選擇與時段。錯誤：`bad_event_id`（400）、`not_your_order`（403）、`unable_choice_not_completed`（400）。
+- 舊 dispatch `cancel` 若 SQL 回傳無法前往事件，也會通知管理者；此路徑不必再呼叫 `unable_choice`。一般取消維持既有通知。
+- 選擇結果的管理者通知每個事件只發一次：`unable_choice`、舊 `cancel`、tick 的逾期撤單共用 `notifyUnableResult`，推播前以 service_role 呼叫 `unable_claim_admin_notice({ p_event_id })`，true 才推播，false 略過，仍照常回傳結果。SQL 原子領取，同時呼叫也只有一次成功；不採用舊的 10 分鐘限制。
+- 推播 best effort：先記 `admin_notified_at` 再推播，LINE 失敗只記 Logs、不回滾 SQL、不補送、不重試；這個標記代表已領取通知權，不保證送達。SQL 成功後前端關閉或通知請求失敗，仍可能漏發。
+- 排不進時 `route_save` 已建立事件，直接用回傳的 `failed[].unable`，不再逐筆呼叫 `trigger_unable_unschedulable`；為 null 時 console.warn 並略過。每張發共用卡片，移除舊管理者彙總卡片。師傅重按 unable 回 already 時不重發。權限沿用 SQL 017：只有 service_role 可領取結果通知；本次 dispatch 不改 grant。
+- 事件建立時已過期限以 `created_at >= deadline` 判斷，dispatch 依 event_id 讀取 `master_unable_events.created_at`，不修改 SQL 回傳。與「原本有時間選擇但未回覆」使用不同的撤單文字。
+
+**A. 師傅按下、已過期限**
+
+1. 明天已接單或已排程的 A 單，由原師傅按「無法前往」並填原因。
+2. 案主收到橘色「師傅無法前往」：台北日期、時段與原時段開始期限；綠色「撤單」開 `/orders/:id/unable/withdraw`、次要「繼續媒合」開 `/orders/:id/unable/rematch`。其他卡片仍只有原按鈕。
+3. 管理者收到綠色「已通知案主選擇」，含師傅姓名、原時段、原因與期限；不再要求人工聯繫。原師傅沒有額外通知、已排路線不重跑。
+4. 重按 → SQL 回 already，不重發。時段開始後才按的 B 單（含 created_at 等於 deadline）→ 不推案主選擇卡，當下管理者收綠色「師傅無法前往」、灰字「已過預約時段，系統將自動撤單」；下一輪 tick 撤單。
+
+**B. 案主選擇**
+
+1. A 選撤單 → SQL 回 withdraw，通知 action 後管理者收綠色告知、灰字「不用處理」；原師傅無通知。
+2. 另一單選後天起新時段 → SQL 回 rematch，通知 action 後管理者收橘色「優先處理」、新時段與已回待派單說明；kick 照舊派單。
+3. 依 017 自動測試的模擬授權失敗案例準備測試資料 → SQL 回 reauth_failed，通知 action 後管理者收綠色授權失敗撤單告知；不 kick、不通知原師傅。
+4. 用他人 JWT、其他訂單 event_id、尚未完成事件測通知 action → 403／400，不能發送；已完成結果以資料庫為準。
+5. 同一事件重送或同時呼叫 `unable_choice` → 都回目前 outcome，但管理者結果通知只發一次，`admin_notified_at` 已有值；舊 cancel 與 tick 的結果通知也共用此領取機制。模擬 LINE 失敗後重送也不補發。
+
+**C. 到期、排不進**
+
+1. 案主不回覆（或進繼續媒合頁未送出），到原時段開始後等下一輪 tick → 回應 `unable_expired` 增加；案主收紅色「已為您撤單」、原時段、不收費與額度釋放說明，按「重新預約」開 `/order/new`。管理者收綠色逾時撤單告知、灰字「不用處理」。下一輪 tick 不重發。
+   B 單（事件建立時已過期限）案主說明改為「師傅臨時無法前往，已為您撤單，不收任何費用。」；管理者狀態改為「已過預約時段，已自動撤單」。一般未回覆的說明仍是「您未在預約時段前選擇，已為您撤單，不收任何費用。」。
+2. 製造 ORS 排不進的 C 單，透過後台重跑排程（或等 21:00 後 tick）→ 同一筆 unschedulable 事件；案主收相同雙按鈕卡片，首句「原定師傅無法在您的時段前往，」。管理者只收到每張單的共用告知，沒有舊彙總卡片。
+3. SQL Editor 檢查：
+
+```sql
+select id, order_id, source, created_at, deadline, choice, chosen_at, admin_notified_at, new_slot_start, new_slot_end
+  from master_unable_events order by id desc limit 10;
+select id, status, cancelled_by, cancel_type, cancel_fee, cancel_comp_due,
+       unable_pending_event_id, priority_rematch_at, master_cancelled_at
+  from orders order by created_at desc limit 10;
+-- 撤單：cancelled / master_unable / master_cancelled / 0 / 0；重新媒合：新時段且 master_cancelled_at 為 null。
+```
+
+**已定案文字與通知限制（11/4）**
+
+排不進案主首句、自動撤單與管理者卡片依 dev 的「L2 第四包 4-2 確認」定案。撤單告知狀態為「案主已選擇撤單」「案主未回覆，已自動撤單」「重新預授權失敗，已撤單」；建立時已過期限的逾期撤單改用「已過預約時段，已自動撤單」。共同說明「師傅無法前往，已撤單並解除預授權，不收任何費用。」，灰字「不用處理」。
+
+MVP 與封測不做通知佇列、送達保證與補送；只有管理者選擇結果以 SQL 017 的標記防止重複嘗試，觸發通知與案主撤單通知維持既有 best effort。
+
+**E17 手動驗收清單**
+
+在開發環境使用可收 LINE 推播的案主、管理者與兩位合資格師傅帳號。每項使用獨立的測試單，記下訂單 ID，時間以台北時間為準。除已過期限與排不進兩項外，先由原師傅在原時段開始前回報。確認案主收到「撤單」「繼續媒合」兩個入口，期限為原時段開始，管理者收到告知，原師傅沒有額外通知。
+
+- [ ] **撤單**。從推播進撤單頁確認。案主看見撤單結果，後台取消紀錄顯示「師傅無法前往」，管理者收到「案主已選擇撤單」。比對 `orders` 為 `cancelled / master_unable / master_cancelled`，取消費與應補償皆為 0，`payment_events` 有解除原預授權紀錄。
+- [ ] **繼續媒合**。先開頁確認只能選台北日期後天起、在新預授權效期內的可用時段。送出前核對原時段與原預授權。送出後確認舊預授權解除並重新預授權 **$300**，訂單回待派單、使用新時段，原師傅及無法前往時間／原因已清除。讓原師傅也符合新時段的派單條件，確認 `dispatch_offers` 為他留下 `decline_scope = 'order'` 的拒絕紀錄、新派單只送給其他合資格師傅。管理者收到含新時段的「優先處理」，該單在後台待處理列置頂，直到新師傅接單後移除標示。
+- [ ] **完全不回覆**。等到原時段開始後的下一輪 tick，確認事件為 `expired`、訂單自動撤單且費用與應補償皆為 0，解除原預授權。案主收到「已為您撤單」及未在期限內選擇的說明，管理者收到逾時撤單告知。再等一輪 tick，確認沒有重複撤單或推播。
+- [ ] **開了繼續媒合頁但沒送出**。選一個新時段後離開頁面。期限前確認原時段與預授權仍在，期限到後確認同樣自動免費撤單，且沒有新的預授權或派單。再開舊連結，確認不能送出。
+- [ ] **原時段開始後師傅才回報**。準備一張仍可回報的已接單或已排程訂單，在時段開始後按「無法前往」。管理者先收到已過時段、將自動撤單的告知。案主在下一輪 tick 收到臨時無法前往的撤單通知，訂單免費取消並解除預授權；不會收到雙按鈕選擇卡。
+- [ ] **已有路線**。準備原師傅路線上有多站的已排程單，記錄原路線順序與其他站 ETA。回報後確認該站顯示「無法前往」且不能開始施工，其他站順序及 ETA 相同，師傅沒有收到新的路線通知。案主撤單或改派後重開原師傅路線，確認該站仍可辨識為無法前往。
+- [ ] **前一晚排程排不進**。用已接單但隔天 ORS 無法排入的訂單，等台北時間 **21:00** 後的排程 tick。核對 `route_failed_at`、`master_unable_events.source = 'unschedulable'`，案主收到同一組選擇按鈕，管理者收到逐單告知。再走一次撤單或繼續媒合，確認結果與師傅回報觸發的流程相同。
+
 ## ORS 自我測試（W3 第一件事）
 
 > **10/15 已測：** `speed_factor` 與 `matrix` 都成功，排出相同結果，代表 `speed_factor` 確實生效 → 不用設 `ORS_TRAVEL_MODE`。之後換 ORS key 或 ORS 改版時可再跑一次確認。

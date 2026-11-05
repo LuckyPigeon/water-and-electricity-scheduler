@@ -4,6 +4,7 @@
 // 評價（C-12）：完工後評價表單在頁面最上面展開，不想填照樣看得到預約內容；回報問題（C-13）在預約內容下方
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAuth } from '../auth/AuthProvider';
 import { PreauthFaq } from '../components/PreauthInfo';
 import ReviewForm, { ReviewDone } from '../components/ReviewForm';
 import { feedbackState, type FeedbackState } from '../lib/feedback';
@@ -15,6 +16,7 @@ import { supabase } from '../lib/supabase';
 
 interface OrderRow {
   id: string;
+  customer_id: string;
   address: string;
   slot_start: string;
   slot_end: string;
@@ -22,6 +24,7 @@ interface OrderRow {
   payment_status: string;
   payment_ref: string | null;
   needs_reschedule_at: string | null;
+  unable_pending_event_id: number | null;
   cancel_reason: string | null;
   eta: string | null;
   cancel_fee: number | null;
@@ -63,6 +66,7 @@ const PAYMENT_TEXT: Record<string, string> = {
 
 export default function OrderDone() {
   const { id } = useParams();
+  const { me } = useAuth();
   // undefined：載入中；null：查無此單；物件：查到
   const [ order, setOrder ] = useState<OrderRow | null>();
   // 網路斷線或伺服器錯誤，和「查無此單」分開，避免案主以為訂單不見了
@@ -89,7 +93,7 @@ export default function OrderDone() {
     supabase
       .from( 'orders' )
       // 欄位清單寫成同一個字串，supabase-js 才推得出型別
-      .select( 'id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, cancel_reason, eta, cancel_fee, slot_note, master_note, customer_note, estimate_only' )
+      .select( 'id, customer_id, address, slot_start, slot_end, status, payment_status, payment_ref, needs_reschedule_at, unable_pending_event_id, cancel_reason, eta, cancel_fee, slot_note, master_note, customer_note, estimate_only' )
       .eq( 'id', id! )
       .maybeSingle()
       .then(({ data, error }) => {
@@ -144,6 +148,8 @@ export default function OrderDone() {
   const paymentText = order.payment_status === 'settled' && order.estimate_only
     ? '已解除（只估價）'
     : PAYMENT_TEXT[ order.payment_status ] ?? order.payment_status;
+  const unablePending = order.customer_id === me.id && order.unable_pending_event_id != null &&
+    ( order.status === 'accepted' || order.status === 'scheduled' );
 
   return (
     <div className="page">
@@ -154,7 +160,16 @@ export default function OrderDone() {
         }} />
       )}
       { feedback?.review === 'done' && <ReviewDone state={ feedback } justSent={ justReviewed } /> }
-      { order.needs_reschedule_at && order.status === 'pending_dispatch' ? (
+      { unablePending ? (
+        <>
+          <h1 className="center-text">等待您選擇</h1>
+          <p className="center-text muted">師傅臨時無法前往</p>
+          <div className="pick-row">
+            <Link className="btn" to={ `/orders/${order.id}/unable/withdraw` }>撤單</Link>
+            <Link className="btn primary" to={ `/orders/${order.id}/unable/rematch` }>繼續媒合</Link>
+          </div>
+        </>
+      ) : order.needs_reschedule_at && order.status === 'pending_dispatch' ? (
         <>
           <h1 className="center-text">請改選時段</h1>
           <p className="center-text muted">您選的時段目前沒有師傅排得進去，請改時段或取消（不收費）。</p>
@@ -206,13 +221,13 @@ export default function OrderDone() {
         </div>
       </section>
 
-      { ACCEPTED.includes( order.status ) && order.master_note && (
+      { !unablePending && ACCEPTED.includes( order.status ) && order.master_note && (
         <div className="info-box">
           <strong>師傅的補充說明</strong>
           <br />{ order.master_note }
         </div>
       )}
-      { CANCELLABLE.includes( order.status ) && (
+      { !unablePending && CANCELLABLE.includes( order.status ) && (
         <CustomerNote orderId={ order.id } initial={ order.customer_note }
           askedByMaster={ Boolean( order.master_note )} />
       )}
@@ -221,12 +236,12 @@ export default function OrderDone() {
         <p className="small">已收取 ${ order.cancel_fee } 出車費（測試期間為模擬）。</p>
       )}
       { feedback?.dispute?.role === 'customer' && <ReportEntry orderId={ order.id } state={ feedback } /> }
-      { CANCELLABLE.includes( order.status ) && (
+      { !unablePending && CANCELLABLE.includes( order.status ) && (
         <p className="muted small">
           確切抵達時間會在預約日前一晚 21:00 後通知您。預約日前一晚 21:00 前取消免費；師傅接單後，21:00 後取消會收取 $300 出車費。
         </p>
       )}
-      { CANCELLABLE.includes( order.status ) && !order.needs_reschedule_at && (
+      { !unablePending && CANCELLABLE.includes( order.status ) && !order.needs_reschedule_at && (
         <Link className="btn block danger-outline" to={ `/orders/${order.id}/cancel` }>取消預約</Link>
       )}
 
