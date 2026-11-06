@@ -51,7 +51,7 @@ master   正式站（階段完成才由使用者合併）
 - 「平台費」一律稱「**媒合完成費**」（畫面、推播、文件）。
 - 金額與時間的重點用**粗體**，不用紅字（平靜語氣，不用紅字加小字）。
 - ⓘ 說明是往下展開（`components/InfoTip.tsx`），不是浮動視窗。
-- LINE 推播（含給管理者的通知）一律用 Edge Function `dispatch` 的 `card()`，跟「新派單」同一個樣式：狀態（xl 粗體；綠＝正常、橘＝要處理、紅＝取消）→ 重點（lg 粗體）→ 說明 → 灰色小字備註 → 綠色按鈕。
+- LINE 推播（含給管理者的通知）一律用 Edge Function `dispatch` 的 `card()`，跟「新派單」同一個樣式：狀態（xl 粗體；綠＝正常、橘＝要處理、紅＝取消）→ 重點（lg 粗體）→ 說明 → 灰色小字備註 → 綠色按鈕（撤單、取消這類不可逆的按鈕用紅色 `color: RED`；兩顆按鈕之間留 `spacing: sm`）。頁面按鈕同理：主要動作 `btn primary`（綠），撤單、取消用 `btn danger`（紅）。
 - 時間一律以台北時間計算（`Asia/Taipei`），前端與 SQL 都不要依賴裝置或伺服器時區。
 
 ## 程式風格（`src/liff-app/eslint.config.js`，整個 repo 適用，含 Edge Functions 與 HTML 測試頁）

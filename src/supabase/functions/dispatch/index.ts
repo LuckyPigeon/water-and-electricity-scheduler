@@ -1208,7 +1208,7 @@ interface Card {
   lines?: CardLine[];
   box?: { label: string; text: string; hint?: string }; // 淺綠底框（師傅的補充說明）
   notes?: string[];
-  button?: { label: string; path: string };
+  button?: { label: string; path: string; color?: string }; // color 預設綠色；撤單類用紅色
   secondButton?: { label: string; path: string };
 }
 
@@ -1247,9 +1247,9 @@ function card( c: Card ): LineMessage {
       body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: body },
       ...( c.button ? {
         footer: {
-          type: 'box', layout: 'vertical',
+          type: 'box', layout: 'vertical', spacing: 'sm',
           contents: [{
-            type: 'button', style: 'primary', color: GREEN,
+            type: 'button', style: 'primary', color: c.button.color ?? GREEN,
             action: { type: 'uri', label: c.button.label, uri: liffLink( c.button.path )},
           }, ...( c.secondButton ? [{
             type: 'button', style: 'secondary',
@@ -1318,7 +1318,7 @@ function masterUnableCustomerFlex( r: UnableNotice ): LineMessage {
     kicker: '師傅無法前往', color: ORANGE, title: `${slot} 的預約需要您選擇`,
     lines: [ `${intro}請選擇撤單或繼續媒合。繼續媒合施工日可能延到其他天，我們會盡快為您找到師傅。` ],
     notes: [ `撤單不收任何費用。${unableDeadlineText( r.deadline )} 前未選擇，將自動為您撤單並解除預授權。` ],
-    button: { label: '撤單', path: `/orders/${r.order_id}/unable/withdraw` },
+    button: { label: '撤單', path: `/orders/${r.order_id}/unable/withdraw`, color: RED },
     secondButton: { label: '繼續媒合', path: `/orders/${r.order_id}/unable/rematch` },
   });
 }

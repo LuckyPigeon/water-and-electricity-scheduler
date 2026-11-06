@@ -231,7 +231,7 @@ function ChoicePage({ orderId, customerId, mode }: { orderId: string; customerId
             <>
               <p>確定撤單嗎？不收任何費用，<strong>$300</strong> 預授權會立即解除。</p>
               <div className="pick-row">
-                <button type="button" className="btn primary" onClick={ submit } disabled={ busy }>
+                <button type="button" className="btn danger" onClick={ submit } disabled={ busy }>
                   { busy ? '處理中…' : '確定撤單' }
                 </button>
                 { !busy && <Link className="btn" to={ orderPath }>返回</Link> }
@@ -248,7 +248,7 @@ function ChoicePage({ orderId, customerId, mode }: { orderId: string; customerId
               : expired && event && event.id === order.unable_pending_event_id
                 ? '已超過回覆期限，將自動撤單'
                 : '這筆訂單目前不在等待選擇' }</p>
-          <Link className="btn block" to={ orderPath }>查看訂單</Link>
+          <Link className="btn primary block" to={ orderPath }>查看訂單</Link>
         </>
       )}
     </div>
