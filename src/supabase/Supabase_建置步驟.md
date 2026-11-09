@@ -145,6 +145,9 @@ LINE userId 就是 LIFF 測試頁顯示的 `U` 開頭字串。師傅同學同理
 | `013_slot_note_and_notes.sql` | 跑過 012 之後；**先在開發環境**跑，與新版 Edge Function `dispatch`、前端一起上（前端送出時段備註前要先跑本檔） | 第二層：時段備註 `orders.slot_note`（限 50 字）、補充資訊加 `customer_note_at`（觸發器自動記下修改時間）、`customer_note`／`master_note` 限 100 字（舊資料不檢查）；`route_payload` 多帶時段備註與前一晚 21:00 前填的補充資訊（附在明日路線推播）、`route_save` 推播多帶 `has_slot_note`（預計抵達推播加一句備註僅供參考）。可重複執行 |
 | `014_guidance_price_calendar_hints.sql` | 跑過 013 之後；**先在開發環境**跑，與前端一起上（前端送出 `intake_answers` 前要先跑本檔） | 第二層：下單引導選擇題答案 `orders.intake_answers`；`category_defaults` 加行情價欄位 `price_ranges`／`price_onsite`／`price_note`／`price_as_of` 並填入《封測問題整理》附錄的數字（重跑會用本檔數字覆蓋，之後改數字直接改資料表即可）；政府辦公日曆 `gov_calendar`、匯入暫存表 `gov_calendar_raw`、`gov_calendar_import()`（匯入流程見下方「政府辦公日曆匯入」）；提示紀錄 `hint_events`（聯絡方式、關鍵字提示，只有管理者讀得到）。可重複執行 |
 | `015_estimate_only.sql` | 跑過 014 之後；**先在開發環境**跑，再部署新版 Edge Function `dispatch`，與前端一起上（順序見 `functions/dispatch/README.md`「L2 第二包部署」） | 第二層：完工可勾「只估價，未施工」。`orders.estimate_only`（預設 false）；`order_complete` 多一個參數 `p_estimate_only`（放最後，舊簽名先刪再建、重設權限：只有 service_role 能呼叫）；檢視 `estimate_only_by_category`（依分類算只估價比例，第八章指標；只在 SQL Editor 查，前端讀不到）。**完工統計、施工時間校正、各領域完成量之後一律排除 `estimate_only`**。可重複執行；跑過 015 之後不要再重跑 011（會把舊的 `order_complete` 建回來，萬一重跑了再跑一次 015） |
+| `016_reviews_disputes_comp.sql` | 跑過 015 之後；**先在開發環境**跑，再部署新版 Edge Function `dispatch`，與前端一起上（順序見 `functions/dispatch/README.md`「L2 第三包部署」） | 第二層：評價、回報問題、取消補償。`dispatch_settings` 加 `review_window_days`（14）、`dispute_window_days`（14）、`cancel_comp_default`（220）、`comp_payout_day`（15，限 1～28）；新表 `reviews`（案主只看得到自己的，師傅看不到）、`disputes`（回報人只看得到自己的；管理者在 Supabase 改 `status`、`admin_note`）、`master_payout_accounts`（轉帳資料，本人與管理者看得到）、`comp_payouts`（已匯款紀錄）；函式 `review_tags`、`review_submit`、`dispute_types`、`dispute_window`、`dispute_create`（只有 service_role）、`order_feedback_state`、`taipei_month`、`comp_payout_date`、`admin_comp_month`、`admin_comp_mark_paid`、`my_comp_summary`、`admin_comp_settings`；檢視 `review_stats`（完工到留評價的時間）、`dispute_list`（回報中文分類）、`comp_orders`（列入補償的取消單），三個檢視只在 SQL Editor 查。照片沿用 `order-media` bucket 與既有 Storage 權限（路徑 `{使用者 id}/{檔名}`，只有上傳者與管理者看得到）。可重複執行 |
+
+| `017_master_unable_flow.sql` | 跑過 016 之後；**開發與正式環境都要補跑**，先開發驗收，再於合併 master 前補正式環境 | 第二層第四包資料層：`master_unable_events` 事件紀錄與 RLS、`orders.unable_pending_event_id`／`priority_rematch_at`；師傅回報與排不進來源共用流程、案主撤單／繼續媒合、到期撤單、免費取消歸屬與後台統計。沿用 013 的排程寫回與備註；新師傅接單清優先標示。可重複執行；部署後不要重跑 007／011／013，否則要再跑一次 017 恢復最新版函式 |
 
 **W4 檢查：**
 ```sql
@@ -172,6 +175,29 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 
 ---
 
+## L2 第四包：017 資料層部署與 RPC 交接
+
+1. 使用者在**開發用 Supabase** SQL Editor 確認已依序跑到 `016`，再整份執行 `017_master_unable_flow.sql`。既有資料不搬移，重跑不重建事件、不更動金流。
+2. 4-1 只交付 SQL、測試與本文件，沒有 Edge Function 或前端部署。**完整流程須等 4-2 的 dispatch 與 4-3／4-4 的頁面一起驗收**；目前的 tick 不會自行呼叫新到期掃描。這階段請勿把只部署 SQL 視為完整功能已上線。
+3. 4-2 將 dispatch 的 tick 接 `unable_expire()`；每列回傳 `order_id`、`customer_line_user_id`、`info`（含 choice、期限、時段、管理者名單）。到期條件是原 `slot_start <= p_at`，沒有提前五分鐘。已處理的事件不再回傳。
+4. `route_save` 在寫入排不進的標記時，已於同一交易呼叫 `trigger_unable_unschedulable(order_id)`；`failed[].unable` 帶完整通知資料。4-2 可直接使用該資料；再次呼叫 trigger 得到 `already`，不新增事件。`master_unable` 新事件回傳 `recorded`、重送回傳 `already`，皆帶 `event_id`、`customer_line_user_id`、`deadline`、`deadline_passed`、時段、來源／原因、師傅與管理者資料。
+5. 案主 RPC：`unable_withdraw(p_order_id)`、`unable_rematch_options(p_order_id,p_at)`、`unable_rematch(p_order_id,p_slot_start,p_slot_end,p_at)`。皆檢查本人；選項回傳 JSON 的 `options` 陣列（`date`、`code`、`slot_start`、`slot_end`）與 `first_date`／`last_date`。共同結果含 `outcome`（pending／withdraw／rematch／expired／reauth_failed）、`choice`、`event_id`、`deadline`、`deadline_passed`、`status`、時段與新時段。完成選擇後重送只回傳目前最近事件結果，選項為空陣列；過期尚未被 tick 撤單則拒絕操作。案主回傳不含其他使用者的 LINE ID；4-2 的管理者通知 action 可由 service_role 讀取事件及訂單後組合通知。
+6. 權限：事件表 authenticated 只能 SELECT，RLS 限訂單本人與管理者；service_role 也只給 SELECT。寫入透過 definer 入口，私有 helper 連 service_role 都無法直接執行。三個案主 RPC 開給 authenticated／service_role；師傅回報、排不進觸發與逾期掃描只開給 service_role。所有 definer 固定 `search_path = public`，新 orders 欄位沒有開放前端寫入。
+7. 時間／重送：前端傳入的 `p_at` 採伺服器 statement_timestamp；SQL Editor／service_role 可傳入測試或排程時間。先鎖訂單，再鎖事件；重送不重複 void／authorize，也不覆蓋先完成的選擇。可選範圍沿用既有七天規則，改以**新授權當日**起算，含第七天；無可派時段時回傳空陣列，原單繼續等待至原期限。
+8. **合併 master 前**：使用者在正式用 Supabase 確認 `016` 已補跑，再補跑 `017`；待第四包後續任務完成，部署對應新版 dispatch 與前端。4-1 不代替使用者執行 Supabase SQL 或部署。
+
+檢查（SQL Editor）：
+
+```sql
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'orders'
+  and column_name in ('unable_pending_event_id', 'priority_rematch_at');
+select * from public.master_unable_events order by id desc limit 20;
+select proname from pg_proc where pronamespace = 'public'::regnamespace
+  and proname in ('trigger_unable_unschedulable', 'unable_withdraw',
+                  'unable_rematch_options', 'unable_rematch', 'unable_expire');
+```
+
 ## 開發環境（封測前拆分，外來案主進場前完成）
 
 目前 `dev` 與 `master` 只有 LIFF App 分開，LINE Login channel、官方帳號、Supabase 專案都共用：開發時下的單會進正式資料庫、推播用同一份額度，Edge Function 的 `LIFF_URL` 也只能設一個。封測有外來的真實案主，所以拆成兩套。**現有的全部當正式環境、完全不動；新建的當開發環境**（同學正在用現有專案，不用搬資料，正式環境的 cron、Secrets、LINE 設定都不用改）。對應《MVP 實作計劃》第二層「開發與正式環境分開」。
@@ -192,7 +218,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
    - 在開發用 Login channel 新建 LIFF：Scope `openid`、`profile`；Endpoint URL 填 `dev` 分支部署網址
    - 自己和測試帳號加開發用官方帳號為好友（不然收不到開發環境的推播）
 2. **Supabase 新專案**：照第 1 節建立，Security 三項設定與正式相同（Enable Data API ✅、Automatically expose new tables ✅、Enable automatic RLS ✅）；Auth 照 `functions/line-login/README.md` 第 3 節
-3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013` → `014` → `015`
+3. **SQL**（全新專案）：`002` → `003` → `005` → `007` →（部署 `dispatch` 後）`008` → `011` → `012` → `013` → `014` → `015` → `016` → `017`
    - `004`、`006` 已併入 `002`、`003`；`009`、`010` 已併入 `007`，不用跑
    - `008` 貼上後，把專案網址換成開發專案的、`<CRON_SECRET>` 換成開發用的值再執行（repo 裡的檔案不要改）
    - `012` 最後的一次性清理在新專案是 0 筆，正常
@@ -235,6 +261,7 @@ select jobname, schedule from cron.job;   -- dispatch-tick */5 * * * *（跑完 
 - **不做「師傅時段重疊」限制**：`slot_start`～`slot_end` 是案主可接受的時段，不是實際施工時間；同一師傅可在同時段接多張順路單，交通來不來得及交給派單邏輯判斷
 - `orders` 已含計畫第三章所有欄位：房屋資訊 `property_info`、當天進度（出發／晚到／抵達／失聯）、開工完工打卡、師傅無法前往（`master_cancelled_at`、`master_cancel_reason`）、取消標記（`cancel_type`：正當／可疑／案主失聯／師傅取消）
 - **`orders.estimate_only`**（015）：完工時勾「只估價，未施工」。狀態一樣是 `completed`、金流相同；完工統計、施工時間校正（第八章「預估 vs 實際」）、各領域完成量（`category_defaults.domain`）**一律加 `and not estimate_only`**；`recorded_amount` 在只估價的單是出車費
+- **`reviews`、`disputes`、`master_payout_accounts`、`comp_payouts`**（016）：評價與回報只能透過函式寫入（`review_submit`、dispatch 的 `dispute_create`），前端只能讀自己的；轉帳資料前端可以新增、修改自己的。管理者常用查詢：`select * from dispute_list where status <> 'closed';`、`select * from review_stats order by created_at desc;`
 
 ## 權限設計
 - 前端只能**讀資料**、**新增訂單**（只能填分類、地址、房屋資訊、時段、照片等欄位）、改自己的設定／時段／私人行程、改自己訂單的**案主補充資訊**

@@ -1,6 +1,6 @@
 // 後台：排程（A-04、M-05、S-03）
 // - 選日期：每位有單的師傅、路線是否排好、何時推播、每站預計抵達時間
-// - 前一晚排程排不進的單（L1：管理者手動聯繫師傅與案主）
+// - 前一晚排程排不進的單與案主選擇結果
 // - 手動重跑某天的排程（自動排程在 21:00 截止後由 tick 執行；這裡給排程不穩或處理完排不進的單時用）
 // - 排程壓力測試：產生模擬訂單、用同一套 ORS 組法排程並檢查（不寫資料庫、不推播）
 import { useCallback, useEffect, useState } from 'react';
@@ -10,6 +10,13 @@ import { dateLabel, dayRange, hhmm, orderStatusLabel, shortTime, slotText, taipe
 import { useCategories } from '../../lib/refData';
 import { orsStress, ROUTE_COLS, scheduleDate, type DailyRoute } from '../../lib/route';
 import { supabase } from '../../lib/supabase';
+import UnableChoiceStatus, { type UnableEvent } from './UnableChoiceStatus';
+
+interface FailedEvent extends UnableEvent {
+  order_id: string;
+  master_id: string;
+  orders: { category: string } | null;
+}
 
 interface Order {
   id: string;
@@ -32,6 +39,7 @@ export default function AdminRoutes() {
   const { me } = useAuth();
   const categories = useCategories();
   const [ date, setDate ] = useState( taipeiDate( 1 ));
+  const [ failedEvents, setFailedEvents ] = useState<FailedEvent[]>([]);
   const [ orders, setOrders ] = useState<Order[]>();
   const [ routes, setRoutes ] = useState<DailyRoute[]>([]);
   const [ names, setNames ] = useState<Record<string, string>>({});
@@ -48,7 +56,7 @@ export default function AdminRoutes() {
     setError( undefined );
     setBeforeCutoff( Date.now() < Date.parse( `${date}T21:00:00+08:00` ) - 86400_000 );
     const [ from, to ] = dayRange( date );
-    const [ o, r, u ] = await Promise.all([
+    const [ o, r, u, f ] = await Promise.all([
       supabase.from( 'orders' )
         .select( 'id, category, district, address, slot_start, slot_end, status, assigned_master_id, eta, eta_notified_at, ' +
           'route_failed_at, route_failed_note, master_cancelled_at, estimate_only' )
@@ -57,10 +65,15 @@ export default function AdminRoutes() {
         .order( 'slot_start' ),
       supabase.from( 'daily_routes' ).select( ROUTE_COLS ).eq( 'route_date', date ),
       supabase.from( 'users' ).select( 'id, name' ),
+      supabase.from( 'master_unable_events' )
+        .select( 'id, order_id, master_id, source, reason, deadline, choice, new_slot_start, new_slot_end, ' +
+          'orders!master_unable_events_order_id_fkey(category)' )
+        .eq( 'source', 'unschedulable' ).gte( 'deadline', from ).lt( 'deadline', to ).order( 'deadline' ),
     ]);
-    if ( o.error || r.error || u.error ) {
-      return setError(( o.error ?? r.error ?? u.error )!.message );
+    if ( o.error || r.error || u.error || f.error ) {
+      return setError(( o.error ?? r.error ?? u.error ?? f.error )!.message );
     }
+    setFailedEvents( f.data as unknown as FailedEvent[]);
     setOrders( o.data as unknown as Order[]);
     setRoutes(( r.data ?? []) as DailyRoute[]);
     setNames( Object.fromEntries(( u.data ?? []).map(( x ) => [ x.id, x.name ?? x.id.slice( 0, 6 )])));
@@ -82,7 +95,9 @@ export default function AdminRoutes() {
   const catName = ( c: string ) => categories.data?.find(( x ) => x.code === c )?.name ?? c;
   const masterIds = [ ...( orders ?? []).map(( o ) => o.assigned_master_id ), ...routes.map(( r ) => r.master_id )];
   const masters = [ ...new Set( masterIds )];
-  const failed = ( orders ?? []).filter(( o ) => o.route_failed_at && o.status === 'accepted' );
+  const eventOrderIds = new Set( failedEvents.map(( e ) => e.order_id ));
+  const failed = ( orders ?? []).filter(( o ) =>
+    o.route_failed_at && o.status === 'accepted' && !eventOrderIds.has( o.id ));
 
   async function rerun() {
     setBusy( true );
@@ -124,10 +139,16 @@ export default function AdminRoutes() {
       { error && <p className="err">{ error }</p> }
       { !orders && !error && <p className="muted">載入中…</p> }
 
-      { failed.length > 0 && (
+      { failed.length + failedEvents.length > 0 && (
         <section className="card notice">
-          <strong>排不進路線的單（{ failed.length }）</strong>
-          <p className="small">還是「已接單」，沒有排進師傅路線、也沒有通知案主抵達時間。請聯繫師傅與案主處理後重跑排程（L2 起改為師傅無法前往流程）。</p>
+          <strong>排不進路線的單（{ failed.length + failedEvents.length }）</strong>
+          { failedEvents.map(( e ) => (
+            <div key={ e.id } className="small">
+              #{ e.order_id.slice( 0, 8 ).toUpperCase()}｜{ e.orders && `${catName( e.orders.category )}｜` }
+              { names[ e.master_id ] ?? '—' }｜{ e.reason }
+              <div>已自動轉案主選擇｜<UnableChoiceStatus event={ e } /></div>
+            </div>
+          ))}
           { failed.map(( o ) => (
             <div key={ o.id } className="small">
               #{ o.id.slice( 0, 8 ).toUpperCase()}｜{ catName( o.category )}｜{ slotText( o.slot_start, o.slot_end )}｜

@@ -214,3 +214,14 @@ textarea.input { resize: vertical; }
 .faq details p { margin: 6px 0 0; }
 .holiday-text { color: #b45309; }
 .intake-q .chips { margin-bottom: 4px; }
+
+/* 評價（C-12）、回報問題引用評價照片（C-13） */
+.review-card { margin-top: 0; margin-bottom: 16px; }
+.review-stars { display: flex; gap: 4px; margin: 8px 0 12px; }
+.review-stars button { background: none; border: 0; padding: 0 2px; font-size: 2.2rem; line-height: 1; color: #d1d5db; cursor: pointer; }
+.review-stars button.on { color: #f5a623; }
+.review-stars-text { color: #f5a623; letter-spacing: 1px; }
+.quote-tile { border: 2px solid transparent; padding: 0; cursor: pointer; }
+.quote-tile.on { border-color: var(--accent); }
+.quote-tile:disabled { opacity: 0.4; }
+.quote-check { position: absolute; right: 4px; top: 4px; background: var(--accent); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; font-size: 0.8rem; }

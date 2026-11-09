@@ -1,8 +1,9 @@
-// 師傅首頁：待回覆的派單、已接的單、設定入口
+// 師傅首頁：待回覆的派單、已接的單、設定入口、出車補償（A-02）、最近 14 天的單（回報問題，M-11）
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
-import { hhmm, shortTime, slotText, taipeiDate } from '../../lib/format';
+import { myCompSummary, mdText, type MyComp } from '../../lib/feedback';
+import { hhmm, shortTime, slotText, taipeiDate, taipeiParts } from '../../lib/format';
 import { useCategories } from '../../lib/refData';
 import { supabase } from '../../lib/supabase';
 
@@ -81,6 +82,11 @@ export default function MasterHome() {
         <Link className="btn" to="/master/settings">師傅設定</Link>
         <Link className="btn" to="/master/jobs">私人行程</Link>
       </div>
+      <div className="pick-row">
+        <Link className="btn" to="/master/recent">最近 14 天的單</Link>
+      </div>
+
+      <CompSummary />
 
       <h2>待回覆的派單</h2>
       { !offers && <p className="muted">載入中…</p> }
@@ -120,5 +126,40 @@ export default function MasterHome() {
       </ul>
       <p className="muted small">確切路線與抵達時間會在前一晚 21:00 後排好並通知你。</p>
     </div>
+  );
+}
+
+// 出車補償（A-02）：案主臨時取消或失聯被收 $300 時，平台補償師傅；每月 15 日匯上個月的
+//   金額只算已請款、管理者標記為正當或案主失聯的單
+function CompSummary() {
+  const [ c, setC ] = useState<MyComp | null>();
+  useEffect(() => {
+    myCompSummary().then( setC, () => setC( null ));
+  }, []);
+  if ( !c ) {
+    return null;
+  }
+  const paid = c.last_paid_at ? taipeiParts( c.last_paid_at ) : null;
+  const lastPaid = paid
+    ? `已於 ${paid.m}/${paid.d} 匯入`
+    : `預計 ${mdText( c.last_payout_date )} 匯入`;
+  return (
+    <section className="card">
+      <strong>出車補償</strong>
+      <p className="small" style={{ margin: '6px 0 0' }}>
+        { c.last_amount > 0
+          ? <>上個月出車補償 <strong>${ c.last_amount }</strong>，{ lastPaid }</>
+          : '上個月沒有出車補償' }
+      </p>
+      <p className="small" style={{ margin: '4px 0 0' }}>
+        這個月目前累計 <strong>${ c.this_amount }</strong>（{ mdText( c.this_payout_date )} 匯入）
+      </p>
+      { !c.has_account && ( c.last_amount > 0 || c.this_amount > 0 ) && (
+        <p className="notice small">還沒填轉帳資料，請到<Link to="/master/settings">師傅設定</Link>填寫，才能匯款給你。</p>
+      )}
+      <p className="muted small" style={{ margin: '6px 0 0' }}>
+        案主臨時取消或到場聯絡不到案主、被收取 $300 時，平台會補償你的出車成本；平台確認取消原因後才會列入。
+      </p>
+    </section>
   );
 }

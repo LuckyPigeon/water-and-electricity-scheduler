@@ -23,7 +23,7 @@ alter table public.orders add column if not exists eta_notified_at  timestamptz;
 alter table public.orders add column if not exists route_failed_at  timestamptz;  -- 前一晚排程排不進（留在已接單，後台人工處理）
 alter table public.orders add column if not exists route_failed_note text;
 alter table public.orders add column if not exists cancel_fee       int check (cancel_fee >= 0);  -- 取消時實際收取的金額
-alter table public.orders add column if not exists cancelled_by     text;         -- customer / system
+alter table public.orders add column if not exists cancelled_by     text;         -- customer / system / master_unable（017）
 create index if not exists orders_cancelled_idx on public.orders (cancelled_at) where cancelled_at is not null;
 
 alter table public.daily_routes add column if not exists depart_at        timestamptz;  -- 建議出發時間（ORS 會延後出發，避免早到空等）
@@ -476,6 +476,6 @@ end $$;
 
 -- =====================================================================
 -- 前端中文對照（補充）
---   orders.cancelled_by: customer 案主 / system（或空白）系統自動
+--   orders.cancelled_by: customer 案主 / system（或空白）系統自動 / master_unable 師傅無法前往（017，不算案主自己取消）
 --   daily_routes.stops：[{seq, type:'order', order_id, eta, arrival, service_min, lat, lng} | {type:'personal', job_id, start, end}]
 -- =====================================================================
