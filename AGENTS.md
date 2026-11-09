@@ -16,7 +16,7 @@
 - **不要直接 commit 到 `dev`／`master`／包分支、不要自己 merge PR**（見下節）。
 - 不要改文件裡的規則（`MVP實作計劃.md`、`MVP_User_Stories.md`、`理想階段計劃.md`、`封測問題整理.md`）。任務明確要求更新的部署／測試文件除外。
 - 不要勾 `MVP_User_Stories.md` 的勾選框（使用者驗收後才勾）。
-- 不要動 `src/liff-app/src/lib/payment.ts` 與金流流程（TapPay 由使用者處理）；需要預授權時用模擬金流 `mock_authorize`／`mock_void`／`mock_capture`。
+- 不要動 `src/liff-app/src/lib/payment.ts` 與金流流程（真實金流由使用者處理；11/9 起封測改綠界個人賣家，原 TapPay 暫不做）；需要預授權時用模擬金流 `mock_authorize`／`mock_void`／`mock_capture`。
 - 不要改資料庫欄位名稱 `platform_fee`／程式變數 `PLATFORM_FEE`。
 
 ## 分支與 PR（最重要）

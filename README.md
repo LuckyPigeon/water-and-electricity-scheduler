@@ -51,7 +51,7 @@
 | 後端／資料庫 | Supabase（Postgres、Storage、Edge Functions） |
 | 推播 | LINE Messaging API |
 | 路線排程 | OpenRouteService `/optimization` |
-| 金流 | MVP 假金流 → 封測 TapPay |
+| 金流 | MVP 假金流 → 封測綠界個人賣家（11/9 起，原 TapPay，暫不做） |
 
 ## 開發與部署流程
 
