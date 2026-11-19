@@ -68,6 +68,7 @@ master   正式站（階段完成才由使用者合併）
 - 新編號檔要：加進 `tests/run_tests.sh` 的檔案清單、補 `tests/0xx_*_test.sql` 的 `check()`、更新 `tests/README.md` 與 `Supabase_建置步驟.md`（註明開發與正式環境都要補跑）。
 - 函式最新版可能在較新的編號檔（例如 `010`／`012` 覆蓋 `007`），改之前先 `grep` 找最後一個 `create or replace`。
 - plpgsql：`if ... then` 的條件裡不要直接寫 `case ... then ... end`（第一個 `then` 會被當成 if 的 then），先存進變數。
+- **可調參數不寫死（11/19）**：會因實際使用而調整的數字（時間、期限、金額、次數、距離、係數、門檻、字數上限、評分權重等）放設定表，程式與 SQL 從表讀，之後改數字不用改程式。沿用既有設定表（例：`dispatch_settings`），沒有合適的就新增單列設定表或設定欄位，欄位加 comment 說明單位與用途；前端只用來顯示的數字也從設定讀，真的只能寫在前端的集中放一個檔並註明對應文件段落。
 - 權限：新函式比照既有寫法（`security definer set search_path = public`、`revoke`／`grant`），新增的權限設定在回報列出。
 - SQL 與 Edge Function 由使用者手動部署到**開發用 Supabase**（SQL Editor 貼上、Dashboard 貼上 Edge Function），請在回報附部署步驟。
 
@@ -127,3 +128,4 @@ npx -y deno check index.ts
 6. **暫定文字**：prompt 標暫定或你暫放的畫面、推播文字
 7. **待決定**：規格沒寫或與程式矛盾、需要使用者決定的事（附建議）
 8. **與文件不一樣的取捨**
+9. **設定值**：新增或沿用了哪些設定表、欄位與預設值；有寫死在程式裡的數字也列出來（附原因）
